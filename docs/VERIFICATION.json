@@ -1,0 +1,36 @@
+{
+  "product": "AI-Launch",
+  "version": "1.0.0",
+  "checked_on": "2026-12-01",
+  "native_executable": {
+    "format": "PE32+ x64 Windows GUI",
+    "structural_checks": "passed",
+    "embedded_payload_files": 9,
+    "machine_code_test_scenarios": 5,
+    "machine_code_test_result": "passed using simulated WinAPI on Linux"
+  },
+  "shell_behavior": {
+    "source": "actual C# Bash string templates",
+    "tests": 9,
+    "result": "passed under Bash on Linux"
+  },
+  "frontend": {
+    "javascript_syntax": "passed",
+    "html_ids": "116 unique",
+    "referenced_svg_symbols": "48 resolved",
+    "literal_js_id_selectors": "69 resolved",
+    "remote_dependencies": false,
+    "live_browser_visual_test": "not completed; local browser runtime unavailable"
+  },
+  "backend_csharp": {
+    "review": "C#5 / .NET Framework 4 source compatibility reviewed",
+    "actual_framework_compilation": "not run; Windows unavailable"
+  },
+  "windows_integration": {
+    "actual_windows_execution": "not run",
+    "wsl_launch": "not run on Windows",
+    "edge_app_window": "not run on Windows"
+  },
+  "authenticode": "unsigned",
+  "scope": "No completed-Windows-integration or browser-visual-verification claim is made."
+}

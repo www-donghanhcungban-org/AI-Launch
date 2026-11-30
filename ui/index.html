@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101312">
+  <title>AI-Launch · Không gian khởi chạy của bạn</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="svg-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.55 4.45 1.07 6.28L12 17.36l-5.62 2.97 1.07-6.28L2.9 9.6l6.3-.9L12 3Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9.5 3-.7 2.2-2 .9-2.2-.5-2 3.4L4.2 11v2l-1.6 2 2 3.4 2.2-.5 2 .9.7 2.2h4.9l.7-2.2 2-.9 2.2.5 2-3.4-1.6-2v-2l1.6-2-2-3.4-2.2.5-2-.9-.7-2.2Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 10v8M3 8l9 5 9-5M7.5 5.5l9 5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.7 6.3L21 12l-6.3 2.7L12 21l-2.7-6.3L3 12l6.3-2.7L12 3Z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14m0-10H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10m-6.4-7a9 9 0 1 0 12.8 0"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 1l1 5M4 12l1 5a8 8 0 0 0 13 1"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.3 4.2 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v5m0 3v.1"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="AI-Launch, tất cả dự án"><span class="brand-symbol"><span></span><span></span></span><span>AI-Launch<span class="brand-subtitle">YOUR NEXT START.</span></span></a>
+      <div class="workspace-switch"><span class="workspace-avatar">AI</span><div><strong>Không gian cá nhân</strong><small>Chạy trên máy của bạn</small></div><svg class="icon"><use href="#i-down"/></svg></div>
+      <div class="nav-label">KHÔNG GIAN LÀM VIỆC</div>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button class="nav-item active" data-view="all"><svg class="icon"><use href="#i-grid"/></svg><span>Tất cả dự án</span><span id="all-count" class="nav-count">0</span></button>
+        <button class="nav-item" data-view="favorites"><svg class="icon"><use href="#i-star"/></svg><span>Yêu thích</span><span id="favorite-count" class="nav-count">0</span></button>
+        <button class="nav-item" data-view="recent"><svg class="icon"><use href="#i-clock"/></svg><span>Mở gần đây</span></button>
+      </nav>
+      <div class="sidebar-environment">
+        <div class="nav-label">MÔI TRƯỜNG</div>
+        <div class="environment-row"><svg class="icon"><use href="#i-terminal"/></svg><span>Ubuntu / WSL</span><span id="wsl-dot" class="status-dot checking" title="Đang kiểm tra"></span></div>
+        <div class="environment-row"><svg class="icon"><use href="#i-monitor"/></svg><span>Windows Terminal</span><span id="terminal-dot" class="status-dot checking" title="Đang kiểm tra"></span></div>
+        <button id="environment-details" class="environment-details">Xem thiết lập<svg class="icon"><use href="#i-arrow"/></svg></button>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="local-note"><span class="local-orb"><svg class="icon"><use href="#i-shield"/></svg></span><strong>Không gian của riêng bạn.</strong><p>Cấu hình lưu trên máy.<br>Sẵn sàng khi ý tưởng xuất hiện.</p></div>
+        <button class="nav-item" id="settings-button"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
+        <button class="nav-item" id="help-button"><svg class="icon"><use href="#i-info"/></svg><span>Hướng dẫn nhanh</span><span class="small-arrow">↗</span></button>
+        <div class="sidebar-footer"><span id="app-version">AI-Launch · 1.0.0</span><button id="quit-button" class="icon-button" title="Thoát AI-Launch" aria-label="Thoát AI-Launch"><svg class="icon"><use href="#i-power"/></svg></button></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb"><svg class="icon"><use href="#i-grid"/></svg><span>Không gian làm việc</span><svg class="icon crumb-chevron"><use href="#i-chevron"/></svg><strong id="breadcrumb-view">Tất cả dự án</strong></div>
+        <div class="topbar-right"><span class="local-pill"><span class="status-dot"></span>Lưu cục bộ</span><button id="top-settings" class="avatar-button" title="Cài đặt không gian">AI</button></div>
+      </header>
+      <div class="main-content">
+        <section class="hero">
+          <div><div class="eyebrow"><span class="tiny-line"></span>ÍT THAO TÁC HƠN. NHIỀU Ý TƯỞNG HƠN.</div><h1>Một chạm.<span> Bắt đầu tạo.</span></h1><p>Dự án, terminal và AI — đúng nơi bạn muốn bắt đầu.</p></div>
+          <button class="button primary" id="new-project"><svg class="icon"><use href="#i-plus"/></svg>Thêm dự án<span class="button-key">N</span></button>
+        </section>
+
+        <div id="setup-note" class="setup-note"><span class="setup-icon"><svg class="icon"><use href="#i-bolt"/></svg></span><p><strong>Thiết lập một lần, khởi chạy mỗi ngày.</strong><span>Kiểm tra đường dẫn và lệnh của các dự án mẫu trên máy bạn.</span></p><button id="setup-help" class="text-button">Cách thiết lập<svg class="icon"><use href="#i-arrow"/></svg></button><button id="dismiss-note" class="icon-button" title="Ẩn gợi ý" aria-label="Ẩn gợi ý"><svg class="icon"><use href="#i-close"/></svg></button></div>
+
+        <section class="projects-section" aria-label="Danh sách dự án">
+          <div class="section-toolbar"><div class="section-heading"><h2 id="view-title">Dự án của bạn</h2><span id="project-count" class="count-badge">0</span></div><div class="toolbar-actions"><label class="search-box"><svg class="icon"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Tìm dự án, lệnh…" autocomplete="off" aria-label="Tìm dự án và lệnh"><kbd>Ctrl K</kbd></label><button id="import-button" class="icon-button toolbar-icon" title="Nhập cấu hình" aria-label="Nhập cấu hình"><svg class="icon"><use href="#i-upload"/></svg></button><button id="export-button" class="icon-button toolbar-icon" title="Xuất cấu hình" aria-label="Xuất cấu hình"><svg class="icon"><use href="#i-download"/></svg></button></div></div>
+          <div id="project-grid" class="project-grid" aria-live="polite"><div class="loading-state"><span class="spinner"></span><span>Đang mở không gian của bạn…</span></div></div>
+        </section>
+
+        <section id="preview-section" class="preview-section" aria-label="Xem trước lệnh khởi chạy">
+          <div class="preview-heading"><div class="section-heading"><svg class="icon"><use href="#i-terminal"/></svg><h2>Điểm khởi đầu của bạn</h2></div><span class="preview-caption">Xem trước lệnh · Không phải terminal</span></div>
+          <div class="launch-panel"><div class="terminal-preview"><div class="terminal-titlebar"><div class="terminal-dots"><i></i><i></i><i></i></div><span id="terminal-title">Chọn một dự án</span><button id="copy-command" class="icon-button" title="Sao chép lệnh" aria-label="Sao chép lệnh"><svg class="icon"><use href="#i-copy"/></svg></button></div><div class="terminal-body"><div class="terminal-meta"><span class="terminal-mark">~/</span><span id="preview-name">Không gian của bạn</span><span class="terminal-separator">/</span><span id="preview-command-label">Terminal</span></div><div class="terminal-line path-line"><span class="prompt-arrow">❯</span><span class="command-cd">cd</span><code id="preview-path">~/projects</code></div><div class="terminal-line command-line"><span class="prompt-arrow">❯</span><code id="preview-command">Chọn dự án để xem lệnh</code><span class="cursor"></span></div><div class="terminal-footnote"><svg class="icon"><use href="#i-arrow"/></svg><span id="preview-footnote">Mở trong Ubuntu qua Windows Terminal.</span></div></div></div><div class="launch-details"><div class="detail-eyebrow">SẴN SÀNG BẮT ĐẦU</div><div class="selected-project-title"><span id="selected-icon" class="detail-project-icon"></span><h3 id="selected-name">Dự án của bạn</h3></div><label class="detail-label" for="selected-command">Lệnh khởi chạy</label><div class="select-wrap"><select id="selected-command" aria-label="Lệnh khởi chạy"></select><svg class="icon"><use href="#i-down"/></svg></div><button class="button primary launch-main" id="launch-selected"><svg class="icon"><use href="#i-play"/></svg>Khởi chạy<span class="button-key">↵</span></button><div class="quick-actions"><button id="open-terminal" title="Chỉ mở terminal trong thư mục dự án"><svg class="icon"><use href="#i-terminal"/></svg>Terminal</button><button id="open-folder" title="Mở thư mục dự án"><svg class="icon"><use href="#i-folder"/></svg>Thư mục</button><button id="open-editor" title="Mở dự án bằng VS Code"><svg class="icon"><use href="#i-code"/></svg>VS Code</button></div></div></div>
+          <div class="preview-bottom"><div id="selected-path-meta" class="selected-path-meta"><span class="status-dot"></span><span>Cấu hình do bạn kiểm soát</span></div><div class="preview-utilities"><button id="diagnostics-button" class="text-button"><svg class="icon"><use href="#i-shield"/></svg>Kiểm tra</button><button id="shortcut-button" class="text-button"><svg class="icon"><use href="#i-external"/></svg>Tạo shortcut</button><button id="edit-selected" class="text-button"><svg class="icon"><use href="#i-edit"/></svg>Chỉnh sửa</button></div></div>
+        </section>
+        <footer class="main-footer"><span>Made for your next great idea.</span><div><kbd>N</kbd> Thêm dự án<span class="footer-separator">·</span><kbd>Ctrl K</kbd> Tìm kiếm<span class="footer-separator">·</span><kbd>Enter</kbd> Khởi chạy</div></footer>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="project-dialog" class="modal project-modal" aria-labelledby="project-dialog-title">
+    <form id="project-form">
+      <header class="modal-header"><div><span class="modal-eyebrow">TÙY BIẾN KHÔNG GIAN</span><h2 id="project-dialog-title">Thêm dự án</h2></div><button type="button" class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header>
+      <div class="modal-body"><div class="form-grid"><label class="field"><span>Tên dự án <em>*</em></span><input name="name" id="project-name" required maxlength="80" placeholder="Ví dụ: X-Templates" autocomplete="off"></label><label class="field"><span>Mô tả ngắn</span><input name="description" id="project-description" maxlength="180" placeholder="Ý tưởng tiếp theo của bạn" autocomplete="off"></label></div><label class="field"><span>Thư mục dự án trong Ubuntu <em>*</em></span><div class="input-with-icon"><svg class="icon"><use href="#i-folder"/></svg><input name="path" id="project-path" required maxlength="2048" placeholder="~/projects/xtemplates" autocomplete="off" spellcheck="false"></div><small>Dùng đường dẫn Linux, ví dụ <code>~/projects/app</code>, <code>/home/ban/app</code> hoặc <code>/mnt/c/projects/app</code>.</small></label><div class="form-grid"><label class="field"><span>Bản Linux / WSL</span><input name="distro" id="project-distro" list="distro-list" maxlength="100" placeholder="Mặc định của WSL" autocomplete="off" spellcheck="false"><datalist id="distro-list"></datalist><small>Để trống để dùng bản WSL mặc định.</small></label><div class="field"><span>Nhận diện dự án</span><div class="identity-options"><div id="color-choices" class="color-choices" aria-label="Màu dự án" role="radiogroup"></div><div class="identity-divider"></div><div id="icon-choices" class="icon-choices" aria-label="Biểu tượng dự án" role="radiogroup"></div></div></div></div><div class="form-divider"></div><div class="commands-heading"><div><h3>Lệnh của bạn</h3><p>Viết lệnh Bash như khi gõ trong Ubuntu.</p></div><button type="button" class="button small secondary" id="add-command"><svg class="icon"><use href="#i-plus"/></svg>Thêm lệnh</button></div><div class="preset-row"><span>Thêm nhanh</span><button type="button" data-preset="codex">Codex</button><button type="button" data-preset="claude">Claude</button><button type="button" data-preset="dev">Dev server</button><button type="button" data-preset="bash">Bash</button></div><div id="command-rows" class="command-rows"></div><div class="form-divider"></div><label class="switch-row"><span><strong>Ghim vào yêu thích</strong><small>Giữ dự án thường dùng ở ngay đầu danh sách.</small></span><input type="checkbox" id="project-favorite" class="switch"></label><p id="project-form-error" class="form-error" role="alert" hidden></p></div>
+      <footer class="modal-footer"><button type="button" id="delete-project" class="button danger-quiet"><svg class="icon"><use href="#i-trash"/></svg>Xóa dự án</button><div class="modal-footer-right"><button type="button" class="button secondary close-dialog">Hủy</button><button type="submit" id="save-project" class="button primary"><svg class="icon"><use href="#i-check"/></svg>Lưu dự án</button></div></footer>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title"><form id="settings-form"><header class="modal-header"><div><span class="modal-eyebrow">THEO CÁCH CỦA BẠN</span><h2 id="settings-title">Cài đặt không gian</h2></div><button type="button" class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><label class="field"><span>Ứng dụng terminal</span><div class="select-wrap"><select id="setting-terminal"><option value="auto">Tự động · Ưu tiên Windows Terminal</option><option value="windows-terminal">Windows Terminal</option><option value="console">Cửa sổ console Windows</option></select><svg class="icon"><use href="#i-down"/></svg></div><small>Chế độ tự động dùng console nếu Windows Terminal chưa có.</small></label><label class="switch-row"><span><strong>Giữ terminal sau khi lệnh kết thúc</strong><small>Bạn có thể đọc kết quả hoặc tiếp tục nhập lệnh.</small></span><input type="checkbox" id="setting-keepopen" class="switch"></label><div class="form-divider"></div><h3 class="settings-section-title">Môi trường trên máy</h3><div id="system-details" class="system-details"></div><button type="button" class="button secondary small" id="refresh-system"><svg class="icon"><use href="#i-refresh"/></svg>Kiểm tra lại</button><div class="form-divider"></div><div class="config-location"><svg class="icon"><use href="#i-folder"/></svg><div><strong>Nơi lưu cấu hình</strong><code id="config-path"></code></div></div><div class="settings-backup"><button type="button" id="settings-export" class="button secondary small"><svg class="icon"><use href="#i-download"/></svg>Xuất cấu hình</button><button type="button" id="settings-import" class="button secondary small"><svg class="icon"><use href="#i-upload"/></svg>Nhập cấu hình</button></div></div><footer class="modal-footer"><span class="footer-muted">Cấu hình được lưu trên máy này.</span><button type="submit" class="button primary" id="save-settings">Lưu cài đặt</button></footer></form></dialog>
+
+  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><header class="modal-header"><div><span class="modal-eyebrow">BẮT ĐẦU TRONG MỘT PHÚT</span><h2 id="help-title">Từ Windows, thẳng vào dự án.</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><div class="help-step"><span>01</span><div><h3>Chọn đúng thư mục</h3><p>Trong Ubuntu, mở dự án rồi gõ <code>pwd</code>. Sao chép đường dẫn đó vào mục <strong>Thư mục dự án</strong> khi chỉnh sửa.</p></div></div><div class="help-step"><span>02</span><div><h3>Đặt lệnh bạn muốn chạy</h3><p>Ví dụ <code>codex</code>, <code>claude</code>, <code>npm run dev</code> hoặc lệnh Bash bất kỳ. Mỗi dự án có thể lưu nhiều lệnh.</p></div></div><div class="help-step"><span>03</span><div><h3>Bấm khởi chạy. Bắt đầu làm việc.</h3><p>AI-Launch mở terminal, vào đúng thư mục rồi thực thi lệnh. Dùng <strong>Tạo shortcut</strong> để khởi chạy từ Desktop.</p></div></div><div class="help-requirements"><svg class="icon"><use href="#i-info"/></svg><p>Máy cần có WSL và một bản Linux đã thiết lập. Các CLI như Codex, Claude và Node.js cần được cài sẵn trong bản Linux bạn chọn. AI-Launch dùng chúng trực tiếp.</p></div><div class="help-mini-terminal"><span>ubuntu</span><code>~/projects/your-next-idea <b>❯</b> codex</code></div></div><footer class="modal-footer"><span class="footer-muted">Mọi đường dẫn và lệnh đều do bạn chọn.</span><button class="button primary close-dialog">Bắt đầu thôi<svg class="icon"><use href="#i-arrow"/></svg></button></footer></dialog>
+
+  <dialog id="confirm-dialog" class="modal confirm-modal" aria-labelledby="confirm-title"><header class="modal-header"><div><span class="modal-eyebrow" id="confirm-eyebrow">XÁC NHẬN THAY ĐỔI</span><h2 id="confirm-title">Bạn muốn tiếp tục?</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><p id="confirm-description"></p><div id="confirm-extra"></div></div><footer class="modal-footer"><button class="button secondary close-dialog">Hủy</button><button class="button primary" id="confirm-action">Tiếp tục</button></footer></dialog>
+
+  <dialog id="diagnostics-dialog" class="modal diagnostics-modal" aria-labelledby="diagnostics-title"><header class="modal-header"><div><span class="modal-eyebrow">KIỂM TRA ĐƯỜNG KHỞI CHẠY</span><h2 id="diagnostics-title">Mọi thứ đã sẵn sàng?</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div id="diagnostics-content" class="modal-body"></div><footer class="modal-footer"><span class="footer-muted">Kiểm tra môi trường, không chạy lệnh dự án.</span><button class="button secondary close-dialog">Đóng</button></footer></dialog>
+
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  <div id="connection-overlay" class="connection-overlay" hidden><div class="connection-card"><span class="brand-symbol"><span></span><span></span></span><h2 id="connection-title">Đang kết nối AI-Launch</h2><p id="connection-message">Vui lòng đợi một chút.</p><button class="button primary" id="retry-connection">Thử lại<svg class="icon"><use href="#i-refresh"/></svg></button></div></div>
+</body>
+</html>

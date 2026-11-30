@@ -1,0 +1,72 @@
+name: Build and verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    name: Portable EXE and shell behavior
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check frontend JavaScript
+        run: node --check ui/app.js
+
+      - name: Check shell command behavior
+        run: python3 -m unittest discover -s tests -p 'test_shell_templates.py' -v
+
+      - name: Build portable Windows executable
+        run: python3 scripts/build_native.py --output dist/AI-Launch.exe
+
+      - name: Verify emitted executable and embedded files
+        run: python3 scripts/test_native.py
+
+      - name: Upload portable executable
+        uses: actions/upload-artifact@v6
+        with:
+          name: AI-Launch-Windows-x64
+          path: |
+            dist/AI-Launch.exe
+            dist/AI-Launch.build.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows Framework build and app smoke test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Compile with Windows .NET Framework
+        shell: cmd
+        run: scripts\build-windows.cmd
+
+      - name: Verify local app API and configuration persistence
+        shell: pwsh
+        run: ./scripts/test-windows.ps1
+
+      - name: Upload compiled Windows app
+        uses: actions/upload-artifact@v6
+        with:
+          name: AI-Launch-Windows-Framework
+          path: dist/windows/
+          if-no-files-found: error
+          retention-days: 14
