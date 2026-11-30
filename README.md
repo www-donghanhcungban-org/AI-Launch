@@ -1,2 +1,88 @@
 # AI-Launch
-Windows launcher for AI coding projects in WSL — customizable commands, project shortcuts, and a polished Vietnamese interface.
+
+Ứng dụng Windows để mở dự án trong Ubuntu/WSL và chạy lệnh AI coding hoặc lệnh phát triển do bạn tự đặt.
+
+## Tải về cho Windows
+
+| Tệp | Cách dùng |
+| --- | --- |
+| **[AI-Launch-Windows.zip](downloads/AI-Launch-Windows.zip)** | Tải về, chọn **Extract All**, mở thư mục `AI-Launch`, rồi chạy `AI-Launch.exe`. Có hướng dẫn tiếng Việt đi kèm. |
+| **[AI-Launch.exe](downloads/AI-Launch.exe)** | File chạy trực tiếp cho Windows 10/11 x64. |
+
+Trên trang tệp của GitHub, dùng nút **Download raw file** để tải. Repository riêng tư yêu cầu đăng nhập tài khoản GitHub có quyền truy cập.
+
+## Bắt đầu
+
+1. Đặt file `.exe` ở một thư mục cố định và nhấp đúp để mở.
+2. Chọn dự án, bấm **Chỉnh sửa**, nhập đường dẫn thật trong Ubuntu; ví dụ `~/projects/xtemplates`.
+3. Chọn bản WSL, hoặc để trống để dùng bản mặc định.
+4. Nhập lệnh như `codex`, `claude`, `npm run dev` hoặc một đoạn Bash nhiều dòng.
+5. Bấm **Lưu dự án → Kiểm tra → Khởi chạy**. Có thể tạo shortcut Desktop cho từng dự án và lệnh.
+
+Ba dự án ban đầu **X-Templates**, **X-Working** và **Agent Desktop** là mẫu. Trong Ubuntu, chạy `pwd` tại thư mục dự án để lấy đường dẫn chính xác.
+
+## Chức năng
+
+- Giao diện tiếng Việt, nền tối và các thẻ dự án có màu/biểu tượng riêng.
+- Thêm, sửa, nhân bản, xóa, tìm kiếm và ghim dự án yêu thích.
+- Nhiều lệnh tùy chỉnh cho mỗi dự án; lựa chọn lệnh mặc định.
+- Mở Windows Terminal/console, thư mục WSL hoặc VS Code.
+- Tạo shortcut Desktop, giữ terminal mở sau khi lệnh kết thúc.
+- Kiểm tra môi trường, xuất/nhập cấu hình JSON và sao lưu cấu hình trước khi sửa.
+
+Các CLI được sử dụng phải được cài và thiết lập trong bản WSL bạn chọn. Kết quả thật của lệnh hiển thị trong terminal; phần terminal trong giao diện là bản xem trước.
+
+## Yêu cầu và cơ chế chạy
+
+- Windows 10/11 x64, Ubuntu/WSL và Bash.
+- .NET Framework 4.x cùng `csc.exe` của Framework trên Windows.
+- Edge được ưu tiên để mở cửa sổ app; có phương án dự phòng cho Chrome hoặc trình duyệt mặc định.
+- Windows Terminal được ưu tiên; chế độ Tự động có thể dùng console.
+
+File portable chứa bootstrap Windows native cùng mã C# và giao diện. Lần đầu mở, bootstrap trích xuất thành phần vào `%LOCALAPPDATA%\AI-Launch`, biên dịch backend bằng .NET Framework trên máy, rồi mở ứng dụng. Những lần sau dùng bản đã biên dịch. Không tải runtime hoặc yêu cầu quyền quản trị.
+
+Cấu hình nằm tại `%APPDATA%\AI-Launch\config.json`; bản sao trước lần chỉnh sửa nằm tại `config.backup.json`. Các terminal đã mở tiếp tục chạy khi đóng AI-Launch.
+
+## Mã nguồn và build
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `backend/` | C#/.NET Framework: cấu hình, HTTP cục bộ, WSL và shortcut |
+| `ui/` | HTML/CSS/JavaScript, không dùng CDN |
+| `bootstrap/` | Bootstrap native Windows x64 |
+| `scripts/` | Build và kiểm tra native/Windows |
+| `tests/` | Kiểm thử hành vi Bash trích từ nguồn C# |
+| `downloads/` | File `.exe` và `.zip` để tải ngay |
+| `docs/` | Hướng dẫn tiếng Việt và thông tin kiểm chứng |
+
+Build file portable trên Linux có Python 3, GCC và GNU binutils:
+
+```bash
+python3 scripts/build_native.py --output dist/AI-Launch.exe
+python3 scripts/test_native.py
+python3 -m unittest discover -s tests -p 'test_shell_templates.py' -v
+```
+
+Build trực tiếp backend trên Windows:
+
+```bat
+scripts\build-windows.cmd
+```
+
+Kết quả là `dist/windows/AILaunch.App.exe` và thư mục `ui` đi kèm. Bộ kiểm thử tích hợp dùng PowerShell 7:
+
+```powershell
+./scripts/test-windows.ps1
+```
+
+Workflow **Build and verify** kiểm tra bản portable trên Linux và biên dịch/kiểm tra API ứng dụng trên Windows. Workflow không thực thi lệnh dự án, không tạo shortcut và không cần WSL hoạt động.
+
+## Tình trạng kiểm chứng
+
+Bản tải ban đầu đã qua kiểm tra cấu trúc PE, 5 tình huống khởi động bằng WinAPI mô phỏng, 9 kiểm thử Bash và kiểm tra cú pháp JavaScript. Kiểm thử Windows thực tế được thực hiện bởi workflow khi chạy thành công; kiểm thử giao diện và WSL đầy đủ vẫn cần máy Windows có môi trường dự án. Bản này chưa có chữ ký số Authenticode.
+
+Xem [hướng dẫn đầy đủ](docs/HUONG-DAN.html) và [thông tin kiểm chứng](docs/VERIFICATION.json).
+
+## Giấy phép
+
+[MIT](LICENSE.txt).
