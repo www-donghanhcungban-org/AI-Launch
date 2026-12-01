@@ -647,176 +647,229 @@ body{background:var(--bg);color:var(--text)}
 /* Keep the project menu reachable at the bottom of the scrollable matrix. */
 .command-matrix:has(.card-menu){padding-bottom:240px}
 
-/* The launcher is a separate surface from the workspace. */
+/* Flat-top hexagons use the same footprint so they meet on a honeycomb grid. */
 .launcher-home {
-  --scene-accent: color-mix(in srgb, var(--terminal-accent) 73%, #50c9ff);
-  --scene-label: #edf8ff;
+  --hex-size: clamp(72px, min(23vw, 24vh), 164px);
+  --honey: #f4bf68;
+  --hex: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
   position: relative;
   isolation: isolate;
-  display: grid;
-  place-items: center;
   height: 100%;
-  min-height: 410px;
+  min-height: 300px;
   overflow: hidden;
 }
-.pentagon-stage {
-  position: relative;
-  width: min(100%, max(410px, 100vh), 750px);
-  aspect-ratio: 1;
-}
-.launcher-rings {
+.hive-stage {
   position: absolute;
-  inset: 16%;
-  border: 1px solid color-mix(in srgb, var(--muted) 42%, transparent);
-  border-radius: 50%;
+  inset: 0;
+}
+.hive-cell {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: var(--hex-size);
+  aspect-ratio: 1 / .866;
+  padding: 0;
+  border-radius: 18px;
+  color: #fff9e9;
   pointer-events: none;
-}
-.pentagon-node {
-  --pentagon: polygon(50% 0%, 98% 35%, 80% 94%, 20% 94%, 2% 35%);
-  position: absolute;
-  z-index: 1;
-  top: var(--y, 50%);
-  left: var(--x, 50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 5px;
-  border-radius: 17px;
   transform: translate(-50%, -50%);
-  color: var(--scene-label);
 }
-.pentagon-node:active:not(:disabled) { transform: translate(-50%, -50%); }
-.pentagon-node:focus-visible { outline-color: var(--mint); }
-.pentagon-node:hover, .pentagon-node:focus-visible { z-index: 3; }
-.pentagon-jewel {
-  --bezel: 1px;
-  --highlight: color-mix(in srgb, var(--jewel-color) 55%, #fff);
-  --dark-glass: color-mix(in srgb, var(--jewel-color) 44%, #0c253e);
+.hive-cell::after {
+  /* Adjacent hexagons' rectangles overlap, but their click targets must not. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: var(--hex);
+  pointer-events: auto;
+}
+.hive-cell:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.launcher-core {
+  --jewel-color: var(--honey);
+  z-index: 2;
+}
+.launcher-core:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+#launcher-cells .hive-cell {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -50%) scale(.45);
+  transition: transform .34s cubic-bezier(.38, .04, .64, .8),
+    opacity .22s ease, visibility 0s .34s;
+}
+.is-expanded #launcher-cells .hive-cell {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(
+    calc(-50% + var(--hex-size) * var(--x)),
+    calc(-50% + var(--hex-size) * var(--y))
+  );
+  transition: transform .48s cubic-bezier(.2, .75, .24, 1.09),
+    opacity .28s ease, visibility 0s;
+  transition-delay: calc(var(--tile-order, 0) * 37ms);
+}
+.launcher-settings {
+  --x: 0;
+  --y: .94;
+  --jewel-color: #d3b68a;
+}
+.repo-shortcut { --jewel-color: #7cb0c9; }
+.hive-jewel {
+  --edge-light: color-mix(in srgb, var(--jewel-color) 46%, #fff4d6);
+  --glass-dark: color-mix(in srgb, var(--jewel-color) 25%, #14120f);
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  position: relative;
   isolation: isolate;
-  width: var(--jewel-size);
-  height: var(--jewel-size);
-  filter: drop-shadow(0 14px 20px #020a13b8) drop-shadow(0 2px 15px color-mix(in srgb, var(--jewel-color) 26%, transparent));
-  transition: transform .24s ease, filter .24s ease;
+  filter: drop-shadow(0 6px 12px #0005) drop-shadow(0 0 10px color-mix(in srgb, var(--jewel-color) 14%, transparent));
+  transition: filter .25s ease, transform .25s ease;
 }
-.pentagon-jewel::before, .pentagon-face, .pentagon-sheen {
+.hive-jewel::before,
+.hive-face,
+.hive-facet,
+.hive-sheen {
   position: absolute;
-  clip-path: var(--pentagon);
+  clip-path: var(--hex);
+  pointer-events: none;
 }
-.pentagon-jewel::before {
+.hive-jewel::before {
   content: '';
   inset: 0;
   z-index: -2;
-  background: conic-gradient(from 45deg, #ffffff50, var(--highlight), #1a4560, var(--jewel-color), #f6ffff 82%, var(--highlight));
+  background: conic-gradient(from 18deg, var(--edge-light), #795938, #4d3b26, var(--jewel-color) 77%, var(--edge-light));
 }
-.pentagon-face {
-  inset: var(--bezel);
+.hive-face {
+  inset: 1px;
   z-index: -1;
-  background: radial-gradient(ellipse at 48% 1%, #ffffff9e, transparent 45%),
-    linear-gradient(148deg, var(--jewel-color) 3%, var(--dark-glass) 53%, #0b2137 84%, var(--dark-glass));
+  background:
+    radial-gradient(ellipse at 29% -10%, color-mix(in srgb, var(--jewel-color) 83%, #fff) 0, transparent 68%),
+    linear-gradient(153deg, var(--glass-dark), #110f10 98%);
 }
-.pentagon-facet {
-  position: absolute;
-  inset: 8%;
+.hive-facet {
+  inset: 7%;
   z-index: -1;
-  clip-path: polygon(50% 0, 95% 35%, 78% 94%, 22% 94%, 5% 35%);
-  background: conic-gradient(from 18deg, #ffffff0e 0 14%, #06172a44 14% 33%, #c7ffff26 33% 57%, #081d3230 57% 77%, #ffffff60 77% 92%, #ffffff0e 92%);
+  background: conic-gradient(from 30deg, #ffffff12 0 60deg, #1f130326 60deg 120deg, #ffffff08 120deg 180deg, #130a091f 180deg 240deg, #fff6d53d 240deg 300deg, #ffffff19 300deg);
 }
-.pentagon-sheen {
-  inset: var(--bezel);
-  z-index: 0;
-  pointer-events: none;
-  background: linear-gradient(118deg, transparent 28%, #d9ffff55 47%, #ffffff19 54%, transparent 69%) -130% 0 / 235% 100% no-repeat;
-  opacity: .55;
-  transition: background-position .48s ease;
+.hive-sheen {
+  inset: 1px;
+  opacity: .65;
+  background: linear-gradient(118deg, transparent 36%, #fff4c72e 49%, #fff4ca0d 54%, transparent 64%) -120% 0 / 240% 100% no-repeat;
+  transition: background-position .46s ease;
 }
-.pentagon-jewel .icon {
+.hive-jewel .icon {
   position: relative;
-  z-index: 1;
-  color: #f1fcff;
-  width: 36%;
-  height: 36%;
+  width: 29%;
+  height: 33%;
   stroke-width: 1.5;
-  transform: translateY(-24%);
-  filter: drop-shadow(0 2px 5px #051824cf);
+  color: #fff6df;
+  transform: translateY(-27%);
+  filter: drop-shadow(0 2px 4px #1a0c07ae);
 }
-.pentagon-node:hover .pentagon-jewel, .pentagon-node:focus-visible .pentagon-jewel {
-  transform: translateY(-4px) scale(1.05);
-  filter: drop-shadow(0 18px 24px #020a1390) drop-shadow(0 1px 19px color-mix(in srgb, var(--jewel-color) 46%, transparent));
-}
-.pentagon-node:hover .pentagon-sheen, .pentagon-node:focus-visible .pentagon-sheen { background-position: 120% 0; }
-.pentagon-label {
+.hive-label {
   position: absolute;
-  top: 66%;
-  max-width: calc(var(--jewel-size) * .71);
-  pointer-events: none;
+  top: 63%;
+  max-width: 66%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: clamp(10px, 1vw, 12px);
-  font-weight: 600;
-  line-height: 1.4;
-  text-shadow: 0 2px 6px #030b17;
+  pointer-events: none;
+  font-size: clamp(10px, 1.3vw, 13px);
+  font-weight: 650;
+  line-height: 1.25;
+  text-shadow: 0 1px 4px #160e04;
 }
-.launcher-core {
-  --jewel-size: clamp(110px, min(22vw, 30vh), 216px);
-  --jewel-color: var(--scene-accent);
-  z-index: 2;
+.launcher-core .hive-label { font-size: clamp(10px, 1.5vw, 14px); }
+.hive-label-close, .is-expanded .hive-label-open { display: none; }
+.is-expanded .hive-label-close { display: inline; }
+.launcher-core .hive-sheen { animation: honey-sheen 2s ease-out 1; }
+.is-expanded .launcher-core .hive-sheen { animation: none; }
+@keyframes honey-sheen {
+  0%, 15% { background-position: -120% 0; }
+  80%, 100% { background-position: 118% 0; }
 }
-.launcher-core .pentagon-jewel { --bezel: 2px; animation: launcher-arrive 4.4s cubic-bezier(.24,.68,.31,1); }
-.launcher-core .pentagon-sheen { animation: launcher-glint 3.6s ease-out; }
-.launcher-core .pentagon-label { font-size: 15px; letter-spacing: .04em; }
-.launcher-core .pentagon-jewel .icon { width: 30%; height: 30%; stroke-width: 1.25; }
-.repo-shortcut { --jewel-size: clamp(56px, min(11vw, 15vh), 104px); }
-.repo-shortcut[aria-busy="true"] .pentagon-jewel { opacity: .6; }
-.new-shortcut { --x: 50%; --y: 78%; --jewel-color: #7cb0c9; }
+.hive-cell:hover .hive-jewel,
+.hive-cell:focus-visible .hive-jewel {
+  filter: drop-shadow(0 6px 14px #0005) drop-shadow(0 0 14px color-mix(in srgb, var(--jewel-color) 44%, transparent));
+  transform: scale(1.035);
+}
+.hive-cell:hover .hive-sheen,
+.hive-cell:focus-visible .hive-sheen { background-position: 118% 0; }
+.repo-shortcut[aria-busy="true"] .hive-jewel { opacity: .65; }
+.hive-progress {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+}
+.hive-progress path {
+  fill: none;
+  stroke: #fff0ab;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+}
+.is-expanded .hive-progress { opacity: 1; }
+.is-expanded .hive-progress path { animation: honey-countdown var(--launcher-open-time, 10s) linear forwards; }
+@keyframes honey-countdown {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 100; }
+}
 .launcher-pages {
   position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  top: calc(50% + var(--hex-size) * 1.49);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   z-index: 4;
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .22s ease, visibility 0s .22s;
 }
-.launcher-pages .icon-button { position: relative; color: var(--text); }
+.is-expanded .launcher-pages {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity .22s .16s ease, visibility 0s;
+}
+.launcher-pages .icon-button {
+  position: relative;
+  color: var(--text);
+  background: none;
+  isolation: isolate;
+}
 .launcher-pages .icon-button::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 1px;
   background: var(--accent-line);
-  clip-path: polygon(50% 0%, 98% 35%, 80% 94%, 20% 94%, 2% 35%);
+  clip-path: var(--hex);
   z-index: -1;
 }
-#launcher-page { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+#launcher-page {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .launcher-pages .icon-button[aria-disabled="true"] { opacity: .45; cursor: default; }
 #launcher-prev .icon, #back-to-launcher .icon { transform: rotate(180deg); }
 #back-to-launcher { flex-shrink: 0; }
 body:has(#launcher-home:not([hidden])) .toast-region { left: 50%; }
-@keyframes launcher-arrive {
-  0% { transform: translateY(7px) scale(.95); }
-  36% { transform: translateY(-9px) scale(1.035); }
-  74% { transform: translateY(3px) scale(.994); }
-  100% { transform: none; }
-}
-@keyframes launcher-glint {
-  0%, 16% { background-position: -130% 0; }
-  68%, 100% { background-position: 120% 0; }
-}
-@media (max-width: 520px) {
-  .launcher-core .pentagon-label { font-size: 14px; }
-  .repo-shortcut { --jewel-size: clamp(62px, 14vw, 72px); }
-}
-@media (max-height: 460px) {
-  .repo-shortcut { --jewel-size: 54px; }
-  .launcher-core { --jewel-size: 110px; }
-}
-@media (max-width: 380px) {
-  .launcher-core { --jewel-size: 96px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .launcher-core .pentagon-jewel, .launcher-core .pentagon-sheen { animation: none; }
-  .pentagon-node:hover .pentagon-jewel, .pentagon-node:focus-visible .pentagon-jewel { transform: none; }
+  #launcher-cells .hive-cell, .is-expanded #launcher-cells .hive-cell,
+  .hive-jewel, .hive-sheen, .launcher-pages { transition: none; }
+  .launcher-core .hive-sheen, .is-expanded .hive-progress path { animation: none; }
+  .hive-cell:hover .hive-jewel, .hive-cell:focus-visible .hive-jewel { transform: none; }
 }

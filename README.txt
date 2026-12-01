@@ -1,4 +1,4 @@
-AI-LAUNCH 1.2.0 — WINDOWS x64 PROJECT LAUNCHER
+AI-LAUNCH 1.3.0 — WINDOWS x64 PROJECT LAUNCHER
 ===========================================
 
 Open AI-Launch.exe on Windows 10/11 x64, edit a project's real WSL path,
@@ -37,7 +37,7 @@ RUNTIME
   App config: %APPDATA%\AI-Launch\config.json
   Backup:     %APPDATA%\AI-Launch\config.backup.json
   Logs:       %APPDATA%\AI-Launch\ailaunch.log
-  Components: %LOCALAPPDATA%\AI-Launch\app-1.2.0-<content hash>\
+  Components: %LOCALAPPDATA%\AI-Launch\app-1.3.0-<content hash>\
 
 BUILD NATIVE PORTABLE EXE ON LINUX
   Requires Python 3, GCC, GNU objcopy and ld with i386pep support.
