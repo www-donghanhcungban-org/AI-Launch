@@ -23,6 +23,16 @@ Mỗi trang hiển thị tối đa năm repo và ô Cài đặt. Cụm tự thu 
 
 Ba dự án ban đầu **X-Templates**, **X-Working** và **Agent Desktop** là mẫu. Trong Ubuntu, chạy `pwd` tại thư mục dự án để lấy đường dẫn chính xác.
 
+## Clone repo vào WSL
+
+1. Mở tổ ong, chọn **Cài đặt → Clone repo** và dán URL Git HTTPS hoặc SSH.
+2. Chọn bản WSL và kiểm tra đường dẫn đích. AI-Launch gợi ý tên thư mục theo URL và thư mục bạn đặt trong Cài đặt. Hãy chọn đường dẫn chưa tồn tại.
+3. Bấm **Clone repo**. Sau khi tải xong, kiểm tra thông tin đã điền rồi bấm **Lưu dự án** nếu muốn thêm lối tắt tổ ong.
+
+Cài Git trong bản WSL đã chọn. Với repo riêng tư, kết nối cần dùng thông tin xác thực HTTPS hoặc khóa SSH đã thiết lập trong bản WSL đó. Hãy dán URL Git thông thường, không kèm mã truy cập.
+
+Với repo dùng Git LFS, chạy `git lfs pull` trong thư mục đã clone để tải nội dung của các tệp LFS.
+
 ## 12 theme trong bản 1.1.0
 
 Bấm nút bảng màu trên thanh trên cùng, hoặc vào **Cài đặt → Giao diện**. Chọn một ô để xem trước toàn bộ không gian ngay, rồi bấm **Lưu cài đặt**. Nút **Hủy**, phím Escape hoặc đóng cửa sổ cài đặt trả về theme đã lưu.

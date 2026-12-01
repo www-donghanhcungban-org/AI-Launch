@@ -333,6 +333,122 @@ namespace AILaunch
             return "source <(printf %s " + Convert.ToBase64String(Encoding.UTF8.GetBytes(script)) + " | base64 --decode)";
         }
 
+        private const string CloneHost = @"(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])";
+        private const string CloneUser = @"[A-Za-z0-9_][A-Za-z0-9_.-]*";
+        private static readonly Regex CloneHttpsUrl = new Regex(@"\Ahttps://" + CloneHost + @"(?::[0-9]{1,5})?/[^/].*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex CloneSshUrl = new Regex(@"\Assh://(?:" + CloneUser + "@)?" + CloneHost + @"(?::[0-9]{1,5})?/[^/].*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex CloneScpUrl = new Regex(@"\A" + CloneUser + "@" + CloneHost + @":(?![-:])(?<path>.+)\z", RegexOptions.CultureInvariant);
+
+        private static bool ContainsControls(string value)
+        {
+            foreach (char c in value) if (Char.IsControl(c)) return true;
+            return false;
+        }
+
+        private static void ValidateCloneRequest(CloneRequest request)
+        {
+            if (request == null) throw new ArgumentException("Hãy nhập địa chỉ kho mã và thư mục đích.");
+            string url = request.url ?? "";
+            if (url.Length > 2048 || ContainsControls(url))
+                throw new ArgumentException("Địa chỉ kho mã quá dài hoặc chứa ký tự không hợp lệ.");
+            url = url.Trim();
+            Uri uri;
+            Match scp = CloneScpUrl.Match(url);
+            bool networkUrl = (CloneHttpsUrl.IsMatch(url) || CloneSshUrl.IsMatch(url)) &&
+                Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.HostNameType != UriHostNameType.Unknown &&
+                uri.Port != 0 && uri.AbsolutePath.Trim('/') != "";
+            if (Regex.IsMatch(url, @"[\s\\?#]") || ContainsControls(Uri.UnescapeDataString(url)) ||
+                (!networkUrl && !(scp.Success && scp.Groups["path"].Value.Trim('/') != "")))
+                throw new ArgumentException("Dùng địa chỉ HTTPS hoặc SSH của kho mã. Địa chỉ HTTPS không được kèm tài khoản hay token. Hãy bỏ phần truy vấn hoặc fragment.");
+            if (networkUrl)
+            {
+                int colon = url.IndexOf(':');
+                url = url.Substring(0, colon).ToLowerInvariant() + url.Substring(colon);
+            }
+
+            string path = request.path ?? "";
+            if (path.Length > 2048 || ContainsControls(path))
+                throw new ArgumentException("Đường dẫn đích quá dài hoặc chứa ký tự không hợp lệ.");
+            path = path.Trim();
+            bool fromHome = path.StartsWith("~/", StringComparison.Ordinal);
+            string[] parts = path.Split(new char[] {'/'}, StringSplitOptions.RemoveEmptyEntries);
+            if ((!fromHome && !path.StartsWith("/", StringComparison.Ordinal)) || parts.Length <= (fromHome ? 1 : 0) ||
+                Array.IndexOf(parts, ".") >= 0 || Array.IndexOf(parts, "..") >= 0)
+                throw new ArgumentException("Nhập thư mục đích đầy đủ, ví dụ ~/projects/my-repo hoặc /home/ban/my-repo. Không dùng . hoặc .. trong đường dẫn.");
+
+            string distro = request.distro ?? "";
+            if (distro.Length > 128 || ContainsControls(distro) || distro.IndexOfAny(new char[] {';', '"', '/', '\\'}) >= 0 || distro.Trim().StartsWith("-", StringComparison.Ordinal))
+                throw new ArgumentException("Tên bản Linux không hợp lệ.");
+            request.url = url;
+            request.path = fromHome ? String.Join("/", parts) : "/" + String.Join("/", parts);
+            request.distro = distro.Trim();
+        }
+
+        public static string BuildCloneScript(CloneRequest request)
+        {
+            string transport = request.url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "https" : "ssh";
+            return "url=" + ShellQuote(request.url) + "\n" +
+                "dest=" + ShellQuote(request.path) + "\n" +
+                "export GIT_ALLOW_PROTOCOL=" + ShellQuote(transport) + "\n" +
+                "command -v git >/dev/null 2>&1 || exit 61\n" +
+                "case \"$dest\" in\n" +
+                "  '~/'*) [[ $HOME == /* ]] || exit 62; dest=\"${HOME%/}/${dest:2}\" ;;\n" +
+                "esac\n" +
+                "[[ $dest != *[[:cntrl:]]* ]] || exit 62\n" +
+                "if [[ -e $dest || -L $dest ]]; then exit 63; fi\n" +
+                "parent=${dest%/*}\n" +
+                "mkdir -p -- \"${parent:-/}\" >/dev/null 2>&1 || exit 64\n" +
+                "if ! mkdir -- \"$dest\" >/dev/null 2>&1; then\n" +
+                "  if [[ -e $dest || -L $dest ]]; then exit 63; fi\n" +
+                "  exit 65\n" +
+                "fi\n" +
+                // Only remove the reserved target when it is empty. Keep any data left after failure.
+                "trap 'rmdir -- \"$dest\" >/dev/null 2>&1 || :' EXIT\n" +
+                "trap 'exit 124' TERM\n" +
+                "cd / || exit 66\n" +
+                "unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS\n" +
+                "export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false SSH_ASKPASS_REQUIRE=never\n" +
+                "export GIT_SSH_COMMAND='/usr/bin/ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectionAttempts=1 -oConnectTimeout=15'\n" +
+                // Only the selected transport can be used, including after an insteadOf rewrite.
+                // Credentials and raw remote messages stay out of the API response and log.
+                "git -c core.hooksPath=/dev/null -c http.followRedirects=false clone --no-checkout --no-recurse-submodules --template= -- \"$url\" \"$dest\" </dev/null >/dev/null 2>&1 || exit 66\n" +
+                // Keep the ordinary working tree without running configured checkout filters or hooks.
+                "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 git -c core.hooksPath=/dev/null -c submodule.recurse=false -C \"$dest\" reset --hard </dev/null >/dev/null 2>&1 || exit 67\n" +
+                "trap - EXIT TERM\n" +
+                "printf '__AILAUNCH_CLONE_OK__\\n%s\\n%s\\n' \"$dest\" \"$WSL_DISTRO_NAME\"\n";
+        }
+
+        public static CloneResult CloneRepository(CloneRequest request)
+        {
+            ValidateCloneRequest(request);
+            string wsl = WslExecutable();
+            if (wsl == "") throw new InvalidOperationException("Chưa tìm thấy wsl.exe. Hãy cài WSL và Ubuntu trước.");
+            string distro = ResolveDistro(new Project { distro = request.distro });
+            var args = new List<string>();
+            if (distro != "") { args.Add("--distribution"); args.Add(distro); }
+            args.AddRange(new string[] { "--exec", "/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV",
+                "/usr/bin/timeout", "--kill-after=5s", "110s", "/bin/bash", "--noprofile", "--norc", "-c",
+                EncodedBashBootstrap(BuildCloneScript(request)) });
+            ProcessOutput output = HiddenOutput(wsl, args.ToArray(), 120000);
+            if (output.timedOut || output.exitCode == 124 || output.exitCode == 137)
+                throw new InvalidOperationException("Hết thời gian tải kho mã. Kiểm tra thư mục đích trước khi thử lại.");
+            switch (output.exitCode)
+            {
+                case 61: throw new InvalidOperationException("Chưa tìm thấy Git trong bản Linux đã chọn. Cài Git rồi thử lại.");
+                case 62: throw new InvalidOperationException("Không xác định được thư mục home trong WSL. Hãy nhập đường dẫn tuyệt đối.");
+                case 63: throw new InvalidOperationException("Thư mục đích đã tồn tại. Chọn một đường dẫn mới.");
+                case 64: case 65: throw new InvalidOperationException("Không tạo được thư mục đích. Kiểm tra đường dẫn và quyền ghi trong WSL.");
+                case 66: throw new InvalidOperationException("Git không tải được kho mã. Kiểm tra URL, kết nối và quyền truy cập. Với SSH, hãy thiết lập khóa và xác nhận máy chủ trong Ubuntu trước.");
+                case 67: throw new InvalidOperationException("Đã tải dữ liệu Git nhưng chưa chuẩn bị được tệp làm việc. Hãy kiểm tra thư mục đích trong Ubuntu.");
+                case 0:
+                    string[] lines = output.stdout.Replace("\r\n", "\n").Split('\n');
+                    if (lines.Length >= 2 && lines[0] == "__AILAUNCH_CLONE_OK__" && lines[1].StartsWith("/", StringComparison.Ordinal) && !ContainsControls(lines[1]))
+                        return new CloneResult { ok = true, path = lines[1], distro = lines.Length >= 3 && !ContainsControls(lines[2]) ? lines[2] : distro };
+                    break;
+            }
+            throw new InvalidOperationException("Không xác nhận được kết quả tải kho mã. Kiểm tra bản Linux và thư mục đích trong WSL.");
+        }
+
         private static string[] WslArguments(Project p, string script)
         {
             List<string> args = new List<string>();

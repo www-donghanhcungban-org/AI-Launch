@@ -169,6 +169,15 @@ try {
     [void] (Invoke-TestRequest -Path '/api/heartbeat' -Method POST -Body @{} -Origin 'https://example.invalid' -ExpectedStatus 403)
     Assert-Check $true 'API rejects a foreign origin'
 
+    $cloneRequest = @{ url = 'https://example.invalid/team/repo.git'; path = '~/projects/../repo'; distro = '' }
+    [void] (Invoke-TestRequest -Path '/api/clone' -Method POST -Body $cloneRequest -ExpectedStatus 400)
+    $cloneRequest.path = '~/projects/repo'
+    $cloneRequest.url = 'file:///tmp/repo'
+    [void] (Invoke-TestRequest -Path '/api/clone' -Method POST -Body $cloneRequest -ExpectedStatus 400)
+    $cloneRequest.url = 'https://user:example-test-secret@example.invalid/repo.git'
+    $invalidClone = Invoke-TestRequest -Path '/api/clone' -Method POST -Body $cloneRequest -ExpectedStatus 400
+    Assert-Check ($invalidClone.Content -notmatch 'example-test-secret') 'clone rejects traversal, local URLs and embedded credentials without exposing them'
+
     $legacy = $initial.config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
     $legacy.settings.PSObject.Properties.Remove('theme')
     $legacy.settings.PSObject.Properties.Remove('defaultProjectPath')

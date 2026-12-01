@@ -647,6 +647,31 @@ body{background:var(--bg);color:var(--text)}
 /* Keep the project menu reachable at the bottom of the scrollable matrix. */
 .command-matrix:has(.card-menu){padding-bottom:240px}
 
+.workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hero .workspace-actions .button { margin-top: 0; }
+.clone-modal { width: 560px; }
+.clone-modal .field small { overflow-wrap: anywhere; }
+.clone-modal .clone-progress,
+.project-modal .clone-success {
+  padding: 10px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.clone-modal .clone-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.project-modal .clone-success {
+  margin: 0 0 18px;
+  color: var(--success);
+}
+
 /* Flat-top hexagons use the same footprint so they meet on a honeycomb grid. */
 .launcher-home {
   --hex-size: clamp(72px, min(23vw, 24vh), 164px);

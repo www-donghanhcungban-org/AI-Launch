@@ -50,7 +50,7 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.3.0', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.4.0', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
@@ -61,6 +61,8 @@
   let launcherPage = 0;
   let launcherDeadline = 0;
   let launcherTimer;
+  let clonePathEdited = false;
+  let clonePending = false;
   const launcherHome = $('#launcher-home');
   const launcherCore = $('#launcher-core');
   const launcherCells = $('#launcher-cells');
@@ -324,7 +326,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    state.version = data.version || '1.3.0';
+    state.version = data.version || '1.4.0';
     state.configPath = data.configPath || '';
     render();
     $('#connection-overlay').hidden = true;
@@ -412,9 +414,9 @@
     if (!dialog.open) dialog.showModal();
   }
 
-  function openEditor(id, duplicate = false) {
+  function openEditor(id, duplicate = false, clonedProject = null) {
     const existing = state.config?.projects.find(p => p.id === id);
-    editor = existing ? clone(existing) : {id: uid('project'), name: '', description: '', path: state.config.settings?.defaultProjectPath || '~', distro: '', color: colors[0], icon: 'layers', favorite: false, commands: [{id: uid('cmd'), ...presets.codex}], defaultCommandId: '', lastOpened: ''};
+    editor = existing ? clone(existing) : {id: uid('project'), name: '', description: '', path: state.config.settings?.defaultProjectPath || '~', distro: '', color: colors[0], icon: 'layers', favorite: false, commands: [{id: uid('cmd'), ...presets.codex}], defaultCommandId: '', lastOpened: '', ...clonedProject};
     if (duplicate) {
       editor.id = uid('project');
       editor.name = `${editor.name} · Bản sao`;
@@ -435,12 +437,98 @@
     $('#project-launcher-visible').checked = !existing || duplicate || showOnLauncher(editor);
     $('#project-launcher-mode').value = editor.launcherMode || 'terminal';
     $('#delete-project').hidden = !editor.editingExisting;
+    $('#project-clone-success').hidden = !clonedProject;
     $('#project-form-error').hidden = true;
     $('#save-project').disabled = false;
     renderIdentity();
     renderCommandRows();
     openDialog('#project-dialog');
     setTimeout(() => $('#project-name').focus(), 20);
+  }
+
+  function cloneRepoName(source) {
+    if (/[\s\\?#\u0000-\u001f\u007f]|%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(source)) return '';
+    let remotePath;
+    if (/^(?:https|ssh):\/\//i.test(source)) {
+      try {
+        const url = new URL(source);
+        const authority = source.slice(source.indexOf('//') + 2).split('/')[0];
+        if (!authority || !url.hostname || url.password) return '';
+        if (url.protocol === 'https:' && (url.username || authority.includes('@'))) return '';
+        remotePath = url.pathname;
+      } catch (_) { return ''; }
+    } else {
+      const ssh = /^[a-z0-9][a-z0-9._-]*@(?:[a-z0-9][a-z0-9.-]*|\[[0-9a-f:]+\]):(.+)$/i.exec(source);
+      if (!ssh) return '';
+      remotePath = ssh[1];
+    }
+    const leaf = remotePath.replace(/\/+$/, '').split('/').at(-1);
+    try {
+      const name = decodeURIComponent(leaf).replace(/\.git$/i, '').replace(/[\/\\\u0000-\u001f\u007f]/g, '-').trim();
+      return name === '.' || name === '..' ? '' : name.slice(0, 80);
+    } catch (_) { return ''; }
+  }
+
+  function updateClonePath() {
+    if (clonePathEdited) return;
+    const name = cloneRepoName($('#clone-url').value.trim());
+    const root = (state.config.settings?.defaultProjectPath || '~').replace(/\/+$/, '');
+    $('#clone-path').value = name ? root + '/' + name : '';
+  }
+
+  function openCloneDialog() {
+    if (!state.config || clonePending) return;
+    $('#clone-form').reset();
+    $('#clone-error').hidden = true;
+    clonePathEdited = false;
+    openDialog('#clone-dialog');
+    $('#clone-url').focus();
+  }
+
+  function setClonePending(pending) {
+    clonePending = pending;
+    $('#clone-progress').hidden = !pending;
+    $$('button, input', $('#clone-form')).forEach(control => { control.disabled = pending; });
+  }
+
+  async function submitClone(event) {
+    event.preventDefault();
+    if (clonePending) return;
+    const url = $('#clone-url').value.trim();
+    const path = $('#clone-path').value.trim();
+    const distro = $('#clone-distro').value.trim();
+    const name = cloneRepoName(url);
+    const error = $('#clone-error');
+    error.hidden = true;
+    if (!name) {
+      error.textContent = 'Nhập URL repo HTTPS hoặc SSH. Không thêm mật khẩu, token, tham số hoặc đoạn # vào URL.';
+      error.hidden = false;
+      $('#clone-url').focus();
+      return;
+    }
+    const pathParts = path.split('/').filter(Boolean);
+    const hasTarget = path.startsWith('/') ? pathParts.length > 0 : path.startsWith('~/') && pathParts.length > 1;
+    if (!hasTarget || /[\u0000-\u001f\u007f]/.test(path) || pathParts.some(part => part === '.' || part === '..')) {
+      error.textContent = 'Nhập đường dẫn đến thư mục mới, ví dụ ~/projects/du-an hoặc /home/ban/du-an.';
+      error.hidden = false;
+      $('#clone-path').focus();
+      return;
+    }
+    setClonePending(true);
+    let result;
+    try {
+      result = await api('clone', {url, path, distro}, {timeout: 135000});
+      if (result.ok !== true || typeof result.path !== 'string' || !result.path.startsWith('/')) throw new Error('Không nhận được đường dẫn repo từ WSL. Kiểm tra thư mục đích trước khi thử lại.');
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+      return;
+    } finally {
+      setClonePending(false);
+      if (!error.hidden) $('#clone-submit').focus();
+    }
+    $('#clone-dialog').close();
+    openEditor(undefined, false, {name, path: result.path, distro: result.distro || distro});
   }
 
   function renderIdentity() {
@@ -692,6 +780,7 @@
   $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => { state.view = button.dataset.view; state.query = ''; $('#search').value = ''; render(); }));
   $('#search').addEventListener('input', event => { state.query = event.target.value; renderGrid(); });
   $('#new-project').addEventListener('click', () => state.config && openEditor());
+  $('#clone-repo').addEventListener('click', openCloneDialog);
   $('#project-grid').addEventListener('click', async event => {
     const card = event.target.closest('.project-card');
     if (!card) return;
@@ -730,10 +819,14 @@
   // Dialog controls and forms.
   $$('.close-dialog').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
   $$('dialog').forEach(dialog => dialog.addEventListener('click', event => {
-    if (event.target !== dialog) return;
+    if (event.target !== dialog || dialog.id === 'clone-dialog' && clonePending) return;
     const rect = dialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
   }));
+  $('#clone-dialog').addEventListener('cancel', event => { if (clonePending) event.preventDefault(); });
+  $('#clone-url').addEventListener('input', updateClonePath);
+  $('#clone-path').addEventListener('input', () => { clonePathEdited = true; });
+  $('#clone-form').addEventListener('submit', submitClone);
   $('#project-form').addEventListener('submit', submitProject);
   $('#add-command').addEventListener('click', () => addCommand());
   $$('.preset-row button').forEach(button => button.addEventListener('click', () => addCommand(presets[button.dataset.preset])));

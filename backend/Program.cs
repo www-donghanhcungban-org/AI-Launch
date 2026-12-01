@@ -13,14 +13,14 @@ using System.Threading;
 [assembly: AssemblyTitle("AI-Launch")]
 [assembly: AssemblyDescription("Your projects. One launch away.")]
 [assembly: AssemblyProduct("AI-Launch")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace AILaunch
 {
     public static class Program
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         private static string logPath;
         private static readonly object logGate = new object();
 
@@ -184,6 +184,7 @@ namespace AILaunch
         private readonly Semaphore slots = new Semaphore(12, 12);
         private readonly object systemGate = new object();
         private readonly object launchGate = new object();
+        private readonly object cloneGate = new object();
         private readonly object activityGate = new object();
         private SystemInfo system;
         private bool detecting;
@@ -361,6 +362,13 @@ namespace AILaunch
             {
                 lock (systemGate) detecting = false;
                 SendJson(stream, 200, new { system=RefreshSystem() }); return;
+            }
+            if (r.Path == "/api/clone")
+            {
+                if (!Monitor.TryEnter(cloneGate)) { SendJson(stream, 409, new { error="Đang tải một kho mã khác. Hãy đợi thao tác đó hoàn tất." }); return; }
+                try { SendJson(stream, 200, Platform.CloneRepository(Json.Decode<CloneRequest>(r.Body))); }
+                finally { Monitor.Exit(cloneGate); }
+                return;
             }
             if (r.Path != "/api/preview" && r.Path != "/api/launch" && r.Path != "/api/diagnostics" && r.Path != "/api/shortcut") { SendJson(stream, 404, new { error="Not found." }); return; }
             Selection selected = Json.Decode<Selection>(r.Body);

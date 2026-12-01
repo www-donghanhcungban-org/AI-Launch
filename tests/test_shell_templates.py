@@ -92,6 +92,14 @@ def launch_script(path, command, keep_open=False):
     return initial + ending
 
 
+def clone_script(path, url="https://example.invalid/team/project.git"):
+    return evaluate(expression_after(method("BuildCloneScript"), r"return\s+"), {
+        "request": SimpleNamespace(path=str(path), url=url),
+        "transport": "https",
+        "ShellQuote": shell_quote,
+    })
+
+
 def bootstrap(script):
     environment = {
         "script": script,
@@ -107,6 +115,33 @@ def run(script, cwd, environment=None, stdin=""):
 
 
 class ShellTemplates(unittest.TestCase):
+    def test_clone_preserves_literal_path_and_refuses_existing_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            binaries = base / "bin"
+            binaries.mkdir()
+            git_log = base / "git-argv"
+            git = binaries / "git"
+            git.write_text("#!/bin/bash\nprintf '%s\\0' \"$@\" >> \"$AILAUNCH_TEST_GIT_LOG\"\n")
+            git.chmod(0o755)
+            environment = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ["PATH"],
+                AILAUNCH_TEST_GIT_LOG=str(git_log), WSL_DISTRO_NAME="Ubuntu")
+            destination = base / "projects" / "dự án's $(touch injected)"
+            result = run(clone_script(destination), root, environment)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(str(destination), result.stdout.splitlines())
+            self.assertTrue(destination.is_dir())
+            self.assertFalse((base / "injected").exists())
+            arguments = git_log.read_bytes().split(b"\0")
+            self.assertIn(b"https://example.invalid/team/project.git", arguments)
+            self.assertIn(os.fsencode(destination), arguments)
+
+            git_log.unlink()
+            existing = run(clone_script(destination), root, environment)
+            self.assertNotEqual(existing.returncode, 0)
+            self.assertFalse(git_log.exists(), "Git should never run against an existing directory")
+            self.assertTrue(destination.is_dir())
+
     def test_literal_path_quotes_unicode_spaces_and_substitution(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "dự án's $(touch injected)"

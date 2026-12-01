@@ -79,6 +79,20 @@ namespace AILaunch
         public string mode { get; set; }
     }
 
+    public sealed class CloneRequest
+    {
+        public string url { get; set; }
+        public string path { get; set; }
+        public string distro { get; set; }
+    }
+
+    public sealed class CloneResult
+    {
+        public bool ok { get; set; }
+        public string path { get; set; }
+        public string distro { get; set; }
+    }
+
     public static class Json
     {
         private static JavaScriptSerializer Serializer()

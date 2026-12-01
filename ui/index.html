@@ -90,7 +90,7 @@
         <div class="local-note"><span class="local-orb"><svg class="icon"><use href="#i-shield"/></svg></span><strong>Không gian của riêng bạn.</strong><p>Cấu hình lưu trên máy.<br>Sẵn sàng khi ý tưởng xuất hiện.</p></div>
         <button class="nav-item" id="settings-button"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
         <button class="nav-item" id="help-button"><svg class="icon"><use href="#i-info"/></svg><span>Hướng dẫn nhanh</span><span class="small-arrow">↗</span></button>
-        <div class="sidebar-footer"><span id="app-version">AI-Launch · 1.3.0</span><button id="quit-button" class="icon-button" title="Thoát AI-Launch" aria-label="Thoát AI-Launch"><svg class="icon"><use href="#i-power"/></svg></button></div>
+        <div class="sidebar-footer"><span id="app-version">AI-Launch · 1.4.0</span><button id="quit-button" class="icon-button" title="Thoát AI-Launch" aria-label="Thoát AI-Launch"><svg class="icon"><use href="#i-power"/></svg></button></div>
       </div>
     </aside>
 
@@ -102,7 +102,10 @@
       <div class="main-content">
         <section class="hero">
           <div><h1>Cài đặt AI-Launch</h1><p>Quản lý lối tắt, dự án và lệnh chạy trong Ubuntu.</p></div>
-          <button class="button primary" id="new-project"><svg class="icon"><use href="#i-plus"/></svg>Thêm dự án<span class="button-key">N</span></button>
+          <div class="workspace-actions">
+            <button type="button" class="button secondary" id="clone-repo"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Clone repo</button>
+            <button type="button" class="button primary" id="new-project"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Thêm dự án<span class="button-key">N</span></button>
+          </div>
         </section>
 
         <div id="setup-note" class="setup-note"><span class="setup-icon"><svg class="icon"><use href="#i-bolt"/></svg></span><p><strong>Thiết lập một lần, khởi chạy mỗi ngày.</strong><span>Kiểm tra đường dẫn và lệnh của các dự án mẫu trên máy bạn.</span></p><button id="setup-help" class="text-button">Cách thiết lập<svg class="icon"><use href="#i-arrow"/></svg></button><button id="dismiss-note" class="icon-button" title="Ẩn gợi ý" aria-label="Ẩn gợi ý"><svg class="icon"><use href="#i-close"/></svg></button></div>
@@ -122,10 +125,44 @@
     </main>
   </div>
 
+  <dialog id="clone-dialog" class="modal clone-modal" aria-labelledby="clone-title">
+    <form id="clone-form" novalidate>
+      <header class="modal-header">
+        <h2 id="clone-title">Clone repo vào WSL</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="Đóng"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="modal-body">
+        <label class="field">
+          <span>URL Git <em>*</em></span>
+          <input id="clone-url" required autofocus maxlength="2048" placeholder="https://github.com/to-chuc/du-an.git" inputmode="url" autocomplete="off" spellcheck="false">
+          <small>Dùng URL HTTPS hoặc SSH, ví dụ <code>git@github.com:to-chuc/du-an.git</code>. Repo riêng tư dùng thông tin xác thực đã thiết lập trong WSL.</small>
+        </label>
+        <label class="field">
+          <span>Bản Linux / WSL</span>
+          <input id="clone-distro" list="distro-list" maxlength="100" placeholder="Tự động ưu tiên Ubuntu / WSL 2" autocomplete="off" spellcheck="false">
+          <small>Để trống để dùng bản WSL ưu tiên của AI-Launch.</small>
+        </label>
+        <label class="field">
+          <span>Thư mục đích <em>*</em></span>
+          <div class="input-with-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><input id="clone-path" required maxlength="2048" placeholder="~/projects/du-an" autocomplete="off" spellcheck="false"></div>
+          <small>Nhập đường dẫn đầy đủ tới thư mục mới trong WSL. AI-Launch tự điền theo thư mục mặc định và tên repo.</small>
+        </label>
+        <p id="clone-error" class="form-error" role="alert" hidden></p>
+        <p id="clone-progress" class="clone-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span>Đang tải repo…</p>
+      </div>
+      <footer class="modal-footer">
+        <div class="modal-footer-right">
+          <button type="button" id="clone-cancel" class="button secondary close-dialog">Hủy</button>
+          <button type="submit" id="clone-submit" class="button primary"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Clone repo</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="project-dialog" class="modal project-modal" aria-labelledby="project-dialog-title">
     <form id="project-form">
       <header class="modal-header"><div><span class="modal-eyebrow">TÙY BIẾN KHÔNG GIAN</span><h2 id="project-dialog-title">Thêm dự án</h2></div><button type="button" class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header>
-      <div class="modal-body"><div class="form-grid"><label class="field"><span>Tên dự án <em>*</em></span><input name="name" id="project-name" required maxlength="80" placeholder="Ví dụ: X-Templates" autocomplete="off"></label><label class="field"><span>Mô tả ngắn</span><input name="description" id="project-description" maxlength="180" placeholder="Ý tưởng tiếp theo của bạn" autocomplete="off"></label></div><label class="field"><span>Thư mục dự án trong Ubuntu <em>*</em></span><div class="input-with-icon"><svg class="icon"><use href="#i-folder"/></svg><input name="path" id="project-path" required maxlength="2048" placeholder="~/projects/xtemplates" autocomplete="off" spellcheck="false"></div><small>Dùng đường dẫn Linux, ví dụ <code>~/projects/app</code>, <code>/home/ban/app</code> hoặc <code>/mnt/c/projects/app</code>.</small></label><div class="form-grid"><label class="field"><span>Bản Linux / WSL</span><input name="distro" id="project-distro" list="distro-list" maxlength="100" placeholder="Tự động ưu tiên Ubuntu / WSL 2" autocomplete="off" spellcheck="false"><datalist id="distro-list"></datalist><small>Để trống để ưu tiên Ubuntu chạy trên WSL 2; nếu không có, dùng bản WSL mặc định.</small></label><div class="field"><span>Nhận diện dự án</span><div class="identity-options"><div id="color-choices" class="color-choices" aria-label="Màu dự án" role="radiogroup"></div><div class="identity-divider"></div><div id="icon-choices" class="icon-choices" aria-label="Biểu tượng dự án" role="radiogroup"></div></div></div></div><div class="form-divider"></div>
+      <div class="modal-body"><p id="project-clone-success" class="clone-success" role="status" hidden>Đã clone repo. Lưu dự án để thêm lối tắt vào màn hình chính.</p><div class="form-grid"><label class="field"><span>Tên dự án <em>*</em></span><input name="name" id="project-name" required maxlength="80" placeholder="Ví dụ: X-Templates" autocomplete="off"></label><label class="field"><span>Mô tả ngắn</span><input name="description" id="project-description" maxlength="180" placeholder="Ý tưởng tiếp theo của bạn" autocomplete="off"></label></div><label class="field"><span>Thư mục dự án trong Ubuntu <em>*</em></span><div class="input-with-icon"><svg class="icon"><use href="#i-folder"/></svg><input name="path" id="project-path" required maxlength="2048" placeholder="~/projects/xtemplates" autocomplete="off" spellcheck="false"></div><small>Dùng đường dẫn Linux, ví dụ <code>~/projects/app</code>, <code>/home/ban/app</code> hoặc <code>/mnt/c/projects/app</code>.</small></label><div class="form-grid"><label class="field"><span>Bản Linux / WSL</span><input name="distro" id="project-distro" list="distro-list" maxlength="100" placeholder="Tự động ưu tiên Ubuntu / WSL 2" autocomplete="off" spellcheck="false"><small>Để trống để ưu tiên Ubuntu chạy trên WSL 2; nếu không có, dùng bản WSL mặc định.</small></label><div class="field"><span>Nhận diện dự án</span><div class="identity-options"><div id="color-choices" class="color-choices" aria-label="Màu dự án" role="radiogroup"></div><div class="identity-divider"></div><div id="icon-choices" class="icon-choices" aria-label="Biểu tượng dự án" role="radiogroup"></div></div></div></div><div class="form-divider"></div>
         <label class="switch-row"><span><strong>Hiện trên màn hình chính</strong><small>Thêm một ô lục giác để mở trực tiếp dự án này.</small></span><input type="checkbox" id="project-launcher-visible" class="switch"></label>
         <label class="field"><span>Khi bấm lối tắt</span><div class="select-wrap"><select id="project-launcher-mode"><option value="terminal">Mở terminal trong repo</option><option value="command">Chạy lệnh mặc định</option><option value="editor">Mở bằng VS Code</option><option value="folder">Mở thư mục</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></div></label>
         <div class="form-divider"></div><div class="commands-heading"><div><h3>Lệnh của bạn</h3><p>Viết lệnh Bash như khi gõ trong Ubuntu.</p></div><button type="button" class="button small secondary" id="add-command"><svg class="icon"><use href="#i-plus"/></svg>Thêm lệnh</button></div><div class="preset-row"><span>Thêm nhanh</span><button type="button" data-preset="codex">Codex</button><button type="button" data-preset="claude">Claude</button><button type="button" data-preset="dev">Dev server</button><button type="button" data-preset="bash">Bash</button></div><div id="command-rows" class="command-rows"></div><div class="form-divider"></div><label class="switch-row"><span><strong>Ghim vào yêu thích</strong><small>Giữ dự án thường dùng ở ngay đầu danh sách.</small></span><input type="checkbox" id="project-favorite" class="switch"></label><p id="project-form-error" class="form-error" role="alert" hidden></p></div>
@@ -146,6 +183,7 @@
 
   <dialog id="diagnostics-dialog" class="modal diagnostics-modal" aria-labelledby="diagnostics-title"><header class="modal-header"><div><span class="modal-eyebrow">KIỂM TRA ĐƯỜNG KHỞI CHẠY</span><h2 id="diagnostics-title">Mọi thứ đã sẵn sàng?</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div id="diagnostics-content" class="modal-body"></div><footer class="modal-footer"><span class="footer-muted">Kiểm tra môi trường, không chạy lệnh dự án.</span><button class="button secondary close-dialog">Đóng</button></footer></dialog>
 
+  <datalist id="distro-list"></datalist>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
   <div id="connection-overlay" class="connection-overlay" hidden><div class="connection-card"><span class="brand-symbol"><span></span><span></span></span><h2 id="connection-title">Đang kết nối AI-Launch</h2><p id="connection-message">Vui lòng đợi một chút.</p><button class="button primary" id="retry-connection">Thử lại<svg class="icon"><use href="#i-refresh"/></svg></button></div></div>
