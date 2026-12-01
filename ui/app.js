@@ -44,7 +44,7 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.1.3', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.1.4', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
@@ -157,15 +157,44 @@
       $('[data-empty-add]', grid)?.addEventListener('click', () => openEditor());
       return;
     }
-    grid.innerHTML = projects.map(project => {
-      const command = selectedCommand(project);
-      const distro = project.distro || 'Tự động · Ưu tiên Ubuntu / WSL 2';
-      return `<article class="project-card${project.id === state.selectedId ? ' selected' : ''}" data-project-id="${esc(project.id)}" tabindex="0" aria-label="${esc(project.name)}. Nhấn Enter để khởi chạy, hoặc chọn để xem lệnh." style="--card-accent:${safeColor(project.color)}">
-        <div class="card-top"><span class="project-icon">${svg(iconFor(project))}</span><div class="card-top-actions"><button class="icon-button card-favorite${project.favorite ? ' is-favorite' : ''}" data-action="favorite" title="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}" aria-label="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'} ${esc(project.name)}" aria-pressed="${!!project.favorite}">${svg('star')}</button><button class="icon-button card-menu-toggle" data-action="menu" title="Tùy chọn dự án" aria-label="Tùy chọn ${esc(project.name)}" aria-expanded="false">${svg('more')}</button></div></div>
-        <h3 title="${esc(project.name)}">${esc(project.name)}</h3><p class="card-description" title="${esc(project.description || 'Một điểm bắt đầu mới.')} ">${esc(project.description || 'Một điểm bắt đầu mới.')}</p><div class="card-path" title="${esc(project.path)}">${svg('folder')}<span>${esc(project.path)}</span></div>
-        <div class="card-bottom"><div><div class="card-command">${svg('terminal')}<span title="${esc(command?.command || '')}">${esc(command?.label || 'Chưa có lệnh')}</span></div><span class="card-distro" title="${esc(distro)}">${esc(distro)}${project.commands?.length > 1 ? ` · ${project.commands.length} lệnh` : ''}</span></div><button class="card-launch" data-action="launch" aria-label="Khởi chạy ${esc(project.name)}">Khởi chạy${svg('arrow')}</button></div>
-      </article>`;
-    }).join('');
+    // Columns represent command labels; repeated labels remain separate commands.
+    const columns = [];
+    const seenColumns = new Set();
+    const keyedCommands = project => {
+      const counts = new Map();
+      return (project.commands || []).map(command => {
+        const label = command.label.trim();
+        const normalized = label.toLocaleLowerCase('vi');
+        const occurrence = counts.get(normalized) || 0;
+        counts.set(normalized, occurrence + 1);
+        return {command, key: `${normalized}\u0000${occurrence}`, label, occurrence};
+      });
+    };
+    projects.forEach(project => keyedCommands(project).forEach(item => {
+      if (!seenColumns.has(item.key)) { seenColumns.add(item.key); columns.push(item); }
+    }));
+    const template = `minmax(220px, 1.5fr) repeat(${columns.length}, minmax(115px, 1fr)) 94px`;
+    const commandIcon = label => {
+      const text = label.toLocaleLowerCase('vi');
+      return /codex|claude|ai/.test(text) ? 'spark' : /dev|code|server/.test(text) ? 'code' : 'terminal';
+    };
+    grid.innerHTML = `<div class="command-matrix" role="table" aria-label="Dự án và lệnh khởi chạy">
+      <div class="matrix-row matrix-head" role="row" style="grid-template-columns:${template}">
+        <div role="columnheader">Dự án</div>${columns.map(column => `<div role="columnheader" title="${esc(column.label)}">${esc(column.label)}${column.occurrence ? ` ${column.occurrence + 1}` : ''}</div>`).join('')}<div role="columnheader">Tùy chọn</div>
+      </div>
+      ${projects.map(project => {
+        const commands = new Map(keyedCommands(project).map(item => [item.key, item.command]));
+        return `<div class="matrix-row project-card${project.id === state.selectedId ? ' selected' : ''}" role="row" data-project-id="${esc(project.id)}" tabindex="0" aria-label="${esc(project.name)}" style="grid-template-columns:${template};--card-accent:${safeColor(project.color)}">
+          <div class="matrix-project" role="rowheader"><span class="project-icon">${svg(iconFor(project))}</span><div><strong title="${esc(project.name)}">${esc(project.name)}</strong><small title="${esc(project.path)}">${esc(project.path)}</small></div></div>
+          ${columns.map((column, index) => {
+            const command = commands.get(column.key);
+            if (!command) return '<div class="matrix-cell matrix-empty" role="cell" aria-label="Không có lệnh">—</div>';
+            return `<div class="matrix-cell" role="cell"><button type="button" class="matrix-command tone-${index % 6}" data-action="launch-command" data-command-id="${esc(command.id)}" title="${esc(command.label)}: ${esc(command.command)}" aria-label="Khởi chạy ${esc(command.label)} trong ${esc(project.name)}">${svg(commandIcon(command.label))}</button></div>`;
+          }).join('')}
+          <div class="matrix-actions" role="cell"><button class="icon-button card-favorite${project.favorite ? ' is-favorite' : ''}" data-action="favorite" title="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}" aria-label="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'} ${esc(project.name)}" aria-pressed="${!!project.favorite}">${svg('star')}</button><button class="icon-button card-menu-toggle" data-action="menu" title="Tùy chọn dự án" aria-label="Tùy chọn ${esc(project.name)}" aria-expanded="false">${svg('more')}</button></div>
+        </div>`;
+      }).join('')}
+    </div>`;
   }
 
   function renderPreview() {
@@ -226,7 +255,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    state.version = data.version || '1.1.3';
+    state.version = data.version || '1.1.4';
     state.configPath = data.configPath || '';
     render();
     $('#connection-overlay').hidden = true;
@@ -570,7 +599,7 @@
       if (action !== 'menu') closeMenus();
       if (action === 'favorite') await toggleFavorite(id);
       else if (action === 'menu') toggleMenu(card);
-      else if (action === 'launch') await runLaunch('command', id, button);
+      else if (action === 'launch-command') { state.chosenCommands[id] = button.dataset.commandId; await runLaunch('command', id, button); }
       else if (action === 'edit') openEditor(id);
       else if (action === 'duplicate') openEditor(id, true);
       else if (action === 'delete') deleteProject(id);

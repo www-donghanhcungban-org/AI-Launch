@@ -41,6 +41,8 @@ Theme được lưu cùng cấu hình, giữ nguyên khi mở lại ứng dụng
 - Tạo shortcut Desktop, giữ terminal mở sau khi lệnh kết thúc.
 - Kiểm tra môi trường, xuất/nhập cấu hình JSON và sao lưu cấu hình trước khi sửa.
 
+Danh sách dự án hiển thị dạng bảng: mỗi hàng là một dự án, mỗi cột là một lệnh. Bấm biểu tượng để khởi chạy đúng lệnh; dùng dấu sao hoặc menu ở cuối hàng để quản lý dự án. Khi bảng rộng hơn cửa sổ, cuộn ngang để xem các lệnh còn lại.
+
 Trong **Cài đặt**, chọn thư mục mặc định cho dự án mới, ví dụ `~`, `~/projects` hoặc `/home/liend`. Ứng dụng điền sẵn đường dẫn này khi thêm dự án; các dự án đã lưu không bị thay đổi. `~` là thư mục home của người dùng trong bản WSL được chọn.
 
 Các CLI được sử dụng phải được cài và thiết lập trong bản WSL bạn chọn. Kết quả thật của lệnh hiển thị trong terminal; phần terminal trong giao diện là bản xem trước.

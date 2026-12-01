@@ -607,3 +607,42 @@ body{background:var(--bg);color:var(--text)}
   .theme-option-name,.theme-option-tone{display:block}
   .theme-option-tone{margin:3px 0 0;padding-right:0;line-height:1.5}
 }
+
+/* Project launcher matrix: one real project per row, one saved command per cell. */
+.project-grid{display:block;overflow-x:auto;border-radius:22px;background:linear-gradient(125deg,#e0ebf2,#fff8f1 48%,#dfe6f2);box-shadow:0 16px 40px #102a321f;border:1px solid #ffffffb5;color:#25343d}
+.command-matrix{min-width:max-content;padding:12px 20px 18px}
+.matrix-row{display:grid;align-items:center;gap:12px;min-width:100%}
+.matrix-head{min-height:60px;padding:0 12px;color:#364650;font-size:13px;font-weight:600;text-align:center;border-bottom:1px solid #a5b7c47a}
+.matrix-head>div:first-child{text-align:left}
+.matrix-head>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.matrix-row.project-card{position:relative;min-height:126px;padding:13px 12px;border:0;border-bottom:1px solid #a5b7c47a;border-radius:0;background:transparent;box-shadow:none;transform:none;cursor:pointer;color:#25343d}
+.matrix-row.project-card:last-child{border-bottom:0}
+.matrix-row.project-card:hover,.matrix-row.project-card.selected{background:#ffffff42;border-color:#a5b7c47a;box-shadow:none;transform:none}
+.matrix-row.project-card.selected:before{display:none}
+.matrix-project{display:flex;align-items:center;gap:13px;min-width:0;text-align:left}
+.matrix-project>div{min-width:0}
+.matrix-project strong,.matrix-project small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.matrix-project strong{font-size:16px;color:#22323a;font-weight:650}
+.matrix-project small{margin-top:5px;color:#5e707c;font:11px var(--mono)}
+.matrix-project .project-icon{width:48px;height:48px;flex-shrink:0;color:#117d8f;background:#ddf4f4;border:1px solid #bde4e7;border-radius:15px}
+.matrix-project .project-icon .icon{width:23px;height:23px}
+.matrix-cell{display:flex;justify-content:center;align-items:center;min-width:0}
+.matrix-empty{color:#91a0a8;font-size:18px}
+.matrix-command{width:68px;height:68px;display:grid;place-items:center;border-radius:19px;color:#fff;border:1px solid #ffffffa6;background:linear-gradient(145deg,#53d8f0,#0874be);box-shadow:0 9px 17px #326b8452,inset 0 1px 2px #ffffffa0;transition:transform .18s,box-shadow .18s}
+.matrix-command:hover{transform:translateY(-4px);box-shadow:0 14px 22px #326b8465,inset 0 1px 2px #ffffffa0}
+.matrix-command .icon{width:33px;height:33px;stroke-width:1.8;filter:drop-shadow(0 2px 2px #173e6244)}
+.matrix-command.tone-1{background:linear-gradient(145deg,#c896fa,#7044c7)}
+.matrix-command.tone-2{background:linear-gradient(145deg,#92e7c5,#099c9d)}
+.matrix-command.tone-3{background:linear-gradient(145deg,#ffcc76,#f38b45)}
+.matrix-command.tone-4{background:linear-gradient(145deg,#f9a8bd,#dc568b)}
+.matrix-command.tone-5{background:linear-gradient(145deg,#94b6ff,#446bd4)}
+.matrix-actions{display:flex;justify-content:center;gap:4px;color:#526876}
+.matrix-actions .icon-button{color:#526876}
+.matrix-actions .card-favorite.is-favorite{color:#cf8a20}
+.matrix-actions .card-favorite.is-favorite .icon{fill:#e9b34f66}
+.matrix-row .card-menu{top:calc(50% + 16px);right:8px;text-align:left}
+.project-grid .empty-state,.project-grid .loading-state{color:#485e69}
+.project-grid .empty-state h3{color:#22323a}
+@media(max-width:760px){.command-matrix{padding:8px 12px 12px}.matrix-row.project-card{min-height:104px}.matrix-command{width:58px;height:58px;border-radius:17px}.matrix-command .icon{width:28px;height:28px}}
+/* Keep the project menu reachable at the bottom of the scrollable matrix. */
+.command-matrix:has(.card-menu){padding-bottom:240px}
