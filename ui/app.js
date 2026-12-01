@@ -44,7 +44,7 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.1.2', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.1.3', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
@@ -226,7 +226,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    state.version = data.version || '1.1.2';
+    state.version = data.version || '1.1.3';
     state.configPath = data.configPath || '';
     render();
     $('#connection-overlay').hidden = true;
@@ -309,7 +309,7 @@
 
   function openEditor(id, duplicate = false) {
     const existing = state.config?.projects.find(p => p.id === id);
-    editor = existing ? clone(existing) : {id: uid('project'), name: '', description: '', path: '', distro: '', color: colors[0], icon: 'layers', favorite: false, commands: [{id: uid('cmd'), ...presets.codex}], defaultCommandId: '', lastOpened: ''};
+    editor = existing ? clone(existing) : {id: uid('project'), name: '', description: '', path: state.config.settings?.defaultProjectPath || '~', distro: '', color: colors[0], icon: 'layers', favorite: false, commands: [{id: uid('cmd'), ...presets.codex}], defaultCommandId: '', lastOpened: ''};
     if (duplicate) {
       editor.id = uid('project');
       editor.name = `${editor.name} · Bản sao`;
@@ -454,6 +454,7 @@
 
   function openSettings() {
     if (!state.config) return;
+    $('#setting-project-path').value = state.config.settings?.defaultProjectPath || '~';
     $('#setting-terminal').value = state.config.settings?.terminal || 'auto';
     $('#setting-keepopen').checked = state.config.settings?.keepOpen !== false;
     $('#settings-form-error').hidden = true;
@@ -653,7 +654,7 @@
     $('#settings-form-error').hidden = true;
     try {
       const config = clone(state.config);
-      config.settings = {...config.settings, terminal: $('#setting-terminal').value, keepOpen: $('#setting-keepopen').checked, theme: themeFor(settingsTheme || config.settings?.theme).id};
+      config.settings = {...config.settings, defaultProjectPath: $('#setting-project-path').value.trim(), terminal: $('#setting-terminal').value, keepOpen: $('#setting-keepopen').checked, theme: themeFor(settingsTheme || config.settings?.theme).id};
       await saveConfig(config);
       $('#settings-dialog').close();
       toast('Đã lưu cài đặt không gian.');

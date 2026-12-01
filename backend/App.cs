@@ -35,7 +35,8 @@ namespace AILaunch
         public string terminal { get; set; }
         public bool keepOpen { get; set; }
         public string theme { get; set; }
-        public Settings() { terminal = "auto"; keepOpen = true; theme = "dark"; }
+        public string defaultProjectPath { get; set; }
+        public Settings() { terminal = "auto"; keepOpen = true; theme = "dark"; defaultProjectPath = "~"; }
     }
 
     public sealed class Config
@@ -127,6 +128,10 @@ namespace AILaunch
             if (c.settings == null) c.settings = new Settings();
             if (c.settings.terminal != "auto" && c.settings.terminal != "windows-terminal" && c.settings.terminal != "console") throw new ArgumentException("Tùy chọn terminal không hợp lệ.");
             if (String.IsNullOrEmpty(c.settings.theme)) c.settings.theme = "dark";
+            if (String.IsNullOrWhiteSpace(c.settings.defaultProjectPath)) c.settings.defaultProjectPath = "~";
+            c.settings.defaultProjectPath = c.settings.defaultProjectPath.Trim();
+            if (c.settings.defaultProjectPath.Length > 2048 || HasControl(c.settings.defaultProjectPath) || !(c.settings.defaultProjectPath.StartsWith("/", StringComparison.Ordinal) || c.settings.defaultProjectPath == "~" || c.settings.defaultProjectPath.StartsWith("~/", StringComparison.Ordinal)))
+                throw new ArgumentException("Thư mục mặc định phải bắt đầu bằng / hoặc ~/ (ví dụ /home/liend hoặc ~/projects).");
             if (!ThemeKeys.Contains(c.settings.theme)) throw new ArgumentException("Giao diện không hợp lệ. Hãy chọn một trong 12 giao diện có sẵn trong Cài đặt.");
             var projectIDs = new HashSet<string>(StringComparer.Ordinal);
             foreach (Project p in c.projects)

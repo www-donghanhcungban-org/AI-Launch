@@ -171,11 +171,13 @@ try {
 
     $legacy = $initial.config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
     $legacy.settings.PSObject.Properties.Remove('theme')
+    $legacy.settings.PSObject.Properties.Remove('defaultProjectPath')
     $legacySaved = (Invoke-TestRequest -Path '/api/config' -Method POST -Body $legacy).Content | ConvertFrom-Json
-    Assert-Check ($legacySaved.config.settings.theme -ceq 'dark') 'older configuration without a theme retains the Mint default'
+    Assert-Check ($legacySaved.config.settings.theme -ceq 'dark' -and $legacySaved.config.settings.defaultProjectPath -ceq '~') 'older configuration without a theme retains the Mint default'
 
     $config = $initial.config
     $config.settings.theme = 'sakura'
+    $config.settings.defaultProjectPath = '/home/liend'
     $sample = [pscustomobject] @{
         id = 'ci-unicode-project'
         name = 'Dự án kiểm tra'
@@ -197,7 +199,7 @@ try {
     [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $config)
     $saved = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $savedSample = @($saved.config.projects | Where-Object id -eq 'ci-unicode-project')
-    Assert-Check ($savedSample.Count -eq 1 -and $savedSample[0].path -ceq $sample.path -and $savedSample[0].commands[0].command -ceq $sample.commands[0].command -and $saved.config.settings.theme -ceq 'sakura') 'configuration preserves Unicode, multiline commands and the selected theme'
+    Assert-Check ($savedSample.Count -eq 1 -and $savedSample[0].path -ceq $sample.path -and $savedSample[0].commands[0].command -ceq $sample.commands[0].command -and $saved.config.settings.theme -ceq 'sakura' -and $saved.config.settings.defaultProjectPath -ceq '/home/liend') 'configuration preserves Unicode, multiline commands and the selected theme'
 
     $backup = Get-Content -LiteralPath (Join-Path $configDirectory 'config.backup.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Assert-Check (@($backup.projects).Count -eq 3) 'saving preserves the previous configuration backup'
@@ -206,6 +208,10 @@ try {
     $invalid.projects[0].path = 'relative/path'
     [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $invalid -ExpectedStatus 400)
     Assert-Check ((Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash -ceq $validHash) 'invalid configuration cannot overwrite saved data'
+    $invalidRoot = $config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
+    $invalidRoot.settings.defaultProjectPath = 'relative/path'
+    [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $invalidRoot -ExpectedStatus 400)
+    Assert-Check ((Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash -ceq $validHash) 'invalid default project path cannot overwrite saved data'
     $unknownTheme = $config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
     $unknownTheme.settings.theme = 'not-a-supported-theme'
     [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $unknownTheme -ExpectedStatus 400)
@@ -221,7 +227,7 @@ try {
     Start-TestApp
     $reloaded = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $restored = @($reloaded.config.projects | Where-Object id -eq 'ci-unicode-project')
-    Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command -and $reloaded.config.settings.theme -ceq 'sakura') 'projects and selected theme persist across a real process restart'
+    Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command -and $reloaded.config.settings.theme -ceq 'sakura' -and $reloaded.config.settings.defaultProjectPath -ceq '/home/liend') 'projects and selected theme persist across a real process restart'
     if ($Portable) {
         Assert-Check ($script:runtimePath -ceq $firstRuntimePath -and [IO.File]::GetLastWriteTimeUtc($firstRuntimePath).Ticks -eq $firstRuntimeWrite -and [IO.File]::GetLastWriteTimeUtc($buildLog).Ticks -eq $firstBuildLogWrite) 'cached portable restart reuses the compiled app without running the compiler again'
     }
