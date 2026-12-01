@@ -8,6 +8,11 @@ The three initial projects are examples, not cloned repositories.
 All commands and paths are configurable in the UI. No AI service is bundled;
 the selected CLI must already work inside the selected WSL distribution.
 
+THEMES
+  Open Settings / Appearance or the topbar palette button. Choose among 8 dark
+  and 4 light themes, preview immediately, then Save settings. Cancel restores
+  the saved theme. Preferences persist and travel with config exports.
+
 LAYOUT
   backend/App.cs       Config models, validation, atomic local persistence
   backend/Program.cs   Local authenticated HTTP server, app lifecycle
@@ -54,8 +59,11 @@ VERIFICATION AND LIMITS
   - Embedded file hashes and PE import/resource bounds are checked.
   - Bash behavior is tested from actual source-derived C# string templates.
   - Frontend JavaScript syntax and DOM/API consistency have been inspected.
-  - No live Windows/WSL integration test or actual Framework C# build ran in the
-    Linux build environment. This limitation is intentional and disclosed.
+  - GitHub Actions compiles version 1.1.0 with the actual Windows Framework
+    compiler and passes 13 direct-app checks plus 15 downloadable-EXE checks,
+    including first-run/cached startup and theme persistence.
+  - A live browser appearance check and end-to-end WSL project launch remain
+    outside these automated checks.
   - This build is unsigned. No publisher Authenticode certificate is included.
 
 DESIGN NOTES

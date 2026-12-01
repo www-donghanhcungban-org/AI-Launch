@@ -26,16 +26,16 @@
   },
   "backend_csharp": {
     "review": "C#5 / .NET Framework 4 source compatibility reviewed",
-    "actual_framework_compilation": "Version 1.0.0 passed on windows-latest; 1.1.0 validated by the workflow after upload."
+    "actual_framework_compilation": "passed on windows-latest for version 1.1.0"
   },
   "windows_integration": {
-    "actual_windows_execution": "Version 1.0.0 passed direct backend and downloadable portable EXE checks.",
+    "actual_windows_execution": "version 1.1.0 passed direct backend and exact downloadable portable EXE checks on Windows",
     "wsl_launch": "not run on Windows",
     "edge_app_window": "not run on Windows",
-    "headless_backend_checks": 11,
-    "verified_run": "https://github.com/www-donghanhcungban-org/AI-Launch/actions/runs/46542559609",
-    "portable_bootstrap_check": "First-run extraction/compilation and cached restart passed for 1.0.0; 1.1.0 has the same workflow plus theme persistence tests.",
-    "headless_portable_checks": 13
+    "headless_backend_checks": 13,
+    "verified_run": "https://github.com/www-donghanhcungban-org/AI-Launch/actions/runs/46544055148",
+    "portable_bootstrap_check": "passed first-run extraction/compilation and cached restart; exact download SHA256 matched the build record",
+    "headless_portable_checks": 15
   },
   "authenticode": "unsigned",
   "scope": "The completed checks do not establish live-browser appearance or end-to-end WSL launch behavior.",
@@ -46,6 +46,6 @@
     "legacy_default": "dark / Mint",
     "preview_and_cancel": "implemented; source-reviewed",
     "contrast": "palette text/controls statically checked at >=4.55:1",
-    "actual_windows_config_tests": "Included in the Windows workflow; consult the latest run for this version."
+    "actual_windows_config_tests": "passed: legacy Mint default, Sakura save/export/restart persistence, unsupported theme rejected without overwriting saved config"
   }
 }
