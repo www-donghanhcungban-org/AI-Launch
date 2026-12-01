@@ -134,6 +134,37 @@ class ShellTemplates(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), str(path))
 
+    def test_duplicate_home_uses_existing_corrected_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root) / "home" / "liend"
+            project = home / "X-Templates"
+            project.mkdir(parents=True)
+            bad_path = str(home) + str(home) + "/X-Templates"
+            result = run(directory_script(bad_path) + "pwd -P\n", root, dict(os.environ, HOME=str(home)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(project))
+            self.assertIn("Duong dan bi lap HOME", result.stderr)
+
+    def test_existing_nested_home_path_is_not_changed(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root) / "home" / "liend"
+            nested = Path(str(home) + str(home) + "/X-Templates")
+            nested.mkdir(parents=True)
+            (home / "X-Templates").mkdir()
+            result = run(directory_script(str(nested)) + "pwd -P\n", root, dict(os.environ, HOME=str(home)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(nested))
+            self.assertNotIn("Duong dan bi lap HOME", result.stderr)
+
+    def test_duplicate_home_without_corrected_directory_still_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root) / "home" / "liend"
+            home.mkdir(parents=True)
+            bad_path = str(home) + str(home) + "/missing"
+            result = run(directory_script(bad_path), root, dict(os.environ, HOME=str(home)))
+            self.assertEqual(result.returncode, 44)
+            self.assertNotIn("Duong dan bi lap HOME", result.stderr)
+
     def test_multiline_here_document_unicode_and_semicolons(self):
         with tempfile.TemporaryDirectory() as root:
             command = "cat <<'TEXT'\nTiếng Việt ; $(literal data)\nTEXT\nprintf '%s\\n' \"second 'line'\"\n"

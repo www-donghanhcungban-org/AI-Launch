@@ -283,6 +283,19 @@ namespace AILaunch
                 "  '~') _ailaunch_dir=\"$HOME\" ;;\n" +
                 "  '~/'*) _ailaunch_dir=\"$HOME/${_ailaunch_dir:2}\" ;;\n" +
                 "esac\n" +
+                // Recover only the recognizable duplicate of the actual HOME,
+                // and only when the original is absent and the correction exists.
+                "if [ -n \"$HOME\" ] && [ \"$HOME\" != / ] && [ ! -e \"$_ailaunch_dir\" ]; then\n" +
+                "  _ailaunch_home=${HOME%/}\n" +
+                "  case \"$_ailaunch_dir\" in\n" +
+                "    \"$_ailaunch_home$_ailaunch_home\"|\"$_ailaunch_home$_ailaunch_home/\"*)\n" +
+                "      _ailaunch_corrected=${_ailaunch_dir#\"$_ailaunch_home\"}\n" +
+                "      if [ -d \"$_ailaunch_corrected\" ]; then\n" +
+                "        printf '[AI-Launch] Duong dan bi lap HOME; dang dung: %s\\n' \"$_ailaunch_corrected\" >&2\n" +
+                "        _ailaunch_dir=\"$_ailaunch_corrected\"\n" +
+                "      fi ;;\n" +
+                "  esac\n" +
+                "fi\n" +
                 "if ! builtin cd -- \"$_ailaunch_dir\"; then\n" +
                 "  printf '\\n[AI-Launch] Khong mo duoc thu muc: %s\\nKiem tra lai duong dan trong AI-Launch.\\n' \"$_ailaunch_dir\" >&2\n" +
                 pause + "  exit 44\nfi\n";
