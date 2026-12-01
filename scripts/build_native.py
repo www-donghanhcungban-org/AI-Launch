@@ -50,8 +50,12 @@ def c_wide(value):
     return 'L"' + value.replace('\\','\\\\').replace('"','\\"') + '"'
 
 def elf_to_coff(src: Path, out: Path):
-    """objcopy preserves symbols but doesn't translate ELF relocation semantics.
-    Translate the x86-64 relocation types/addends explicitly for PE/COFF.
+    """Copy sections/symbols with objcopy; emit relocations from the ELF directly.
+
+    BFD's cross-format relocation conversion varies between binutils releases:
+    it can discard section symbols or fail with a nonexistent symbol index.
+    Never send relocations through that path. A temporary ELF copy has its RELA
+    sections disabled, and the original records supply the final COFF tables.
     """
     e = src.read_bytes()
     if e[:6] != b'\x7fELF\x02\x01': raise ValueError('Expected little-endian ELF64')
@@ -61,18 +65,28 @@ def elf_to_coff(src: Path, out: Path):
     ss=e[sh[shstr][4]:sh[shstr][4]+sh[shstr][5]]
     def sname(s): return ss[s[0]:].split(b'\0')[0].decode()
     rels={}
-    for section in sh:
-        if section[1]==4:
-            target=sname(sh[section[7]])
-            rels[target]=[]
-            symtab=sh[section[6]]
-            for pos in range(section[4],section[4]+section[5],section[9]):
-                roff,rinfo,radd=struct.unpack_from('<QQq',e,pos)
-                sym=struct.unpack_from('<IBBHQQ',e,symtab[4]+(rinfo>>32)*symtab[9])
-                secname=sname(sh[sym[3]]) if (sym[1]&15)==3 else None
-                rels[target].append((roff,rinfo,radd,secname))
-    run('objcopy','-O','pe-x86-64','--remove-section=.comment',
-        '--remove-section=.note.GNU-stack',src,out)
+    neutral=bytearray(e)
+    for index,section in enumerate(sh):
+        if section[1]==9: raise ValueError('ELF REL relocations are unsupported; expected RELA')
+        if section[1]!=4: continue
+        target=sname(sh[section[7]])
+        records=rels.setdefault(target,[])
+        symtab=sh[section[6]]
+        strtab=sh[symtab[6]]
+        names=e[strtab[4]:strtab[4]+strtab[5]]
+        for pos in range(section[4],section[4]+section[5],section[9]):
+            off,info,add=struct.unpack_from('<QQq',e,pos)
+            sym=struct.unpack_from('<IBBHQQ',e,symtab[4]+(info>>32)*symtab[9])
+            name=names[sym[0]:].split(b'\0')[0].decode()
+            secname=sname(sh[sym[3]]) if (sym[1]&15)==3 else None
+            records.append((off,info&0xffffffff,add,name,secname))
+        # SHT_NULL is ignored by BFD, including its original symbol references.
+        struct.pack_into('<IIQQQQIIQQ',neutral,shoff+index*shsize,
+                         section[0],0,0,0,0,0,0,0,0,0)
+    with tempfile.NamedTemporaryFile(suffix='.elf',dir=src.parent) as temporary:
+        temporary.write(neutral); temporary.flush()
+        run('objcopy','-O','pe-x86-64','--remove-section=.comment',
+            '--remove-section=.note.GNU-stack',temporary.name,out)
     c=bytearray(out.read_bytes())
     ns=struct.unpack_from('<H',c,2)[0]
     syoff,nsy=struct.unpack_from('<II',c,8)
@@ -81,7 +95,19 @@ def elf_to_coff(src: Path, out: Path):
         return
     op=struct.unpack_from('<H',c,16)[0]
     strs=c[syoff+nsy*18:]
-    # objcopy drops anonymous ELF section symbols. Recreate them explicitly.
+    symbol_indices={}
+    i=0
+    while i<nsy:
+        at=syoff+i*18
+        name_bytes=c[at:at+8]
+        if name_bytes[:4]==b'\0'*4:
+            offset=struct.unpack_from('<I',name_bytes,4)[0]
+            name=strs[offset:].split(b'\0')[0].decode()
+        else: name=name_bytes.split(b'\0')[0].decode()
+        if name in symbol_indices: raise ValueError('Ambiguous COFF symbol: '+name)
+        symbol_indices[name]=i
+        i+=1+c[at+17]  # Auxiliary entries are not independent symbols.
+    sections=[]
     section_symbol_indices={}
     section_records=[]
     for i in range(ns):
@@ -89,37 +115,46 @@ def elf_to_coff(src: Path, out: Path):
         name=c[at:at+8].split(b'\0')[0].decode()
         if name.startswith('/'):
             name=strs[int(name[1:]):].split(b'\0')[0].decode()
+        sections.append((at,name))
         section_symbol_indices[name]=nsy+i
         section_records.append(struct.pack('<8sIhHBB',('xlsec%03d'%i).encode(),0,i+1,0,3,0))
-    c[syoff+nsy*18:syoff+nsy*18]=b''.join(section_records)
-    struct.pack_into('<I',c,12,nsy+ns)
-    for i in range(ns):
-        at=20+op+i*40
-        name=c[at:at+8].split(b'\0')[0].decode()
-        if name.startswith('/'):
-            name=strs[int(name[1:]):].split(b'\0')[0].decode()
+    relocation_bytes=bytearray()
+    for at,name in sections:
         raw=struct.unpack_from('<I',c,at+20)[0]
-        rp=struct.unpack_from('<I',c,at+24)[0]
-        nr=struct.unpack_from('<H',c,at+32)[0]
-        mapped={r[0]:r for r in rels.get(name,[])}
-        for j in range(nr):
-            ra=rp+j*10
-            rva=struct.unpack_from('<I',c,ra)[0]
-            off,info,add,section_name=mapped[rva]
+        size=struct.unpack_from('<I',c,at+16)[0]
+        if struct.unpack_from('<H',c,at+32)[0]:
+            raise ValueError('objcopy unexpectedly emitted relocations')
+        first=len(relocation_bytes)
+        count=0
+        for off,typ,add,symname,section_name in rels.get(name,[]):
+            if typ==0: continue  # R_X86_64_NONE
             if section_name is not None:
-                struct.pack_into('<I',c,ra+4,section_symbol_indices[section_name])
-            typ=info&0xffffffff
+                symbol=section_symbol_indices[section_name]
+            else:
+                if symname not in symbol_indices:
+                    raise ValueError('Missing COFF relocation symbol: '+symname)
+                symbol=symbol_indices[symname]
             if typ in (2,4): # ELF PC32 / PLT32 => COFF REL32 (implicit -4)
-                struct.pack_into('<H',c,ra+8,4)
-                struct.pack_into('<i',c,raw+rva,add+4)
-            elif typ==1: # absolute 64-bit address
-                struct.pack_into('<H',c,ra+8,1)
-                struct.pack_into('<q',c,raw+rva,add)
+                coff_type,width,value=4,4,add+4
+            elif typ==1: # Absolute 64-bit address, also emitted into PE .reloc.
+                coff_type,width,value=1,8,add
             elif typ in (10,11):
-                struct.pack_into('<H',c,ra+8,2)
-                struct.pack_into('<i',c,raw+rva,add)
+                coff_type,width,value=2,4,add
             else:
                 raise ValueError(f'Unsupported ELF relocation {typ} in {name}')
+            if not raw or off+width>size:
+                raise ValueError('Relocation outside section data: '+name)
+            c[raw+off:raw+off+width]=(value&((1<<(width*8))-1)).to_bytes(width,'little')
+            relocation_bytes.extend(struct.pack('<IIH',off,symbol,coff_type))
+            count+=1
+        if count>65535: raise ValueError('Too many COFF relocations in '+name)
+        struct.pack_into('<I',c,at+24,syoff+first if count else 0)
+        struct.pack_into('<H',c,at+32,count)
+    symbols=c[syoff:syoff+nsy*18]
+    c=c[:syoff]+relocation_bytes+symbols+b''.join(section_records)+strs
+    struct.pack_into('<II',c,8,syoff+len(relocation_bytes),nsy+ns)
+    flags=struct.unpack_from('<H',c,18)[0]
+    struct.pack_into('<H',c,18,flags&~1) # Relocations are present, not stripped.
     out.write_bytes(c)
 
 def version_block(key, value=b'', children=(), text=False):

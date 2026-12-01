@@ -79,7 +79,7 @@ Workflow **Build and verify** kiểm tra bản portable trên Linux và biên d�
 
 ## Tình trạng kiểm chứng
 
-Bản tải ban đầu đã qua kiểm tra cấu trúc PE, 5 tình huống khởi động bằng WinAPI mô phỏng, 9 kiểm thử Bash và kiểm tra cú pháp JavaScript. Kiểm thử Windows thực tế được thực hiện bởi workflow khi chạy thành công; kiểm thử giao diện và WSL đầy đủ vẫn cần máy Windows có môi trường dự án. Bản này chưa có chữ ký số Authenticode.
+Bản tải ban đầu đã qua kiểm tra cấu trúc PE, 5 tình huống khởi động bằng WinAPI mô phỏng, 9 kiểm thử Bash và kiểm tra cú pháp JavaScript. Backend đã được biên dịch bằng .NET Framework trên Windows và vượt qua 11 kiểm tra API/cấu hình trong [GitHub Actions](https://github.com/www-donghanhcungban-org/AI-Launch/actions/runs/46541390638). Workflow cũng kiểm tra file EXE tải về ở bước riêng. Kiểm thử giao diện và WSL đầy đủ vẫn cần máy Windows có môi trường dự án. Bản này chưa có chữ ký số Authenticode.
 
 Xem [hướng dẫn đầy đủ](docs/HUONG-DAN.html) và [thông tin kiểm chứng](docs/VERIFICATION.json).
 

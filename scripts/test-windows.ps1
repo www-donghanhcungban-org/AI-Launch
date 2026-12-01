@@ -2,7 +2,8 @@
 # WSL project, configured command, Desktop shortcut or real user config is opened.
 [CmdletBinding()]
 param(
-    [string] $Executable = (Join-Path $PSScriptRoot '..\dist\windows\AILaunch.App.exe')
+    [string] $Executable = (Join-Path $PSScriptRoot '..\dist\windows\AILaunch.App.exe'),
+    [switch] $Portable
 )
 
 Set-StrictMode -Version Latest
@@ -14,7 +15,11 @@ $configDirectory = Join-Path ([IO.Path]::GetTempPath()) ('AI-Launch Smoke ' + [G
 [void] [IO.Directory]::CreateDirectory($configDirectory)
 $sessionFile = Join-Path $configDirectory 'session.json'
 $configFile = Join-Path $configDirectory 'config.json'
+$portableLocalData = Join-Path $configDirectory 'LocalAppData'
+$portableAppRoot = (Join-Path $portableLocalData 'AI-Launch') + '\'
 $script:appProcess = $null
+$script:launcherProcess = $null
+$script:runtimePath = $null
 $script:session = $null
 $script:passed = 0
 
@@ -23,6 +28,30 @@ function Assert-Check {
     if (-not $Condition) { throw "FAIL: $Name" }
     $script:passed++
     Write-Host "PASS: $Name"
+}
+
+function Find-PortableApp {
+    if ($null -eq $script:launcherProcess) { return $null }
+    $launchProcessID = $script:launcherProcess.Id
+    # Require the actual bootstrap parent PID, our private extraction directory,
+    # and the unique test configuration path before following a child process.
+    $children = Get-CimInstance -ClassName Win32_Process -Filter "Name = 'AILaunch.App.exe' AND ParentProcessId = $launchProcessID"
+    foreach ($child in $children) {
+        if ($child.ExecutablePath -and $child.CommandLine -and
+            $child.ExecutablePath.StartsWith($portableAppRoot, [StringComparison]::OrdinalIgnoreCase) -and
+            $child.CommandLine.Contains($configDirectory)) {
+            $script:runtimePath = $child.ExecutablePath
+            $backend = $null
+            try {
+                $backend = [Diagnostics.Process]::GetProcessById([int] $child.ProcessId)
+                [void] $backend.Handle
+                return $backend
+            } catch {
+                if ($null -ne $backend) { $backend.Dispose() }
+            }
+        }
+    }
+    return $null
 }
 
 function Start-TestApp {
@@ -34,17 +63,29 @@ function Start-TestApp {
     $start.ArgumentList.Add('--no-open')
     $start.ArgumentList.Add('--config-dir')
     $start.ArgumentList.Add($configDirectory)
-    $script:appProcess = [Diagnostics.Process]::Start($start)
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    if ($Portable) {
+        [void] [IO.Directory]::CreateDirectory($portableLocalData)
+        $start.Environment['LOCALAPPDATA'] = $portableLocalData
+        $script:launcherProcess = [Diagnostics.Process]::Start($start)
+    } else {
+        $script:appProcess = [Diagnostics.Process]::Start($start)
+    }
+    $startupTimeout = if ($Portable) { 90 } else { 30 }
+    $deadline = [DateTime]::UtcNow.AddSeconds($startupTimeout)
     while ([DateTime]::UtcNow -lt $deadline) {
-        if ($script:appProcess.HasExited) {
-            throw "The app exited before becoming ready (exit $($script:appProcess.ExitCode))."
+        $startedProcess = if ($Portable) { $script:launcherProcess } else { $script:appProcess }
+        if ($startedProcess.HasExited -and (-not $Portable -or $startedProcess.ExitCode -ne 0)) {
+            throw "The app exited before becoming ready (exit $($startedProcess.ExitCode))."
         }
         if (Test-Path -LiteralPath $sessionFile) {
             try {
                 $candidate = Get-Content -LiteralPath $sessionFile -Raw -Encoding utf8 | ConvertFrom-Json
                 $uri = [Uri] $candidate.url
                 if ($uri.Scheme -eq 'http' -and $uri.Host -eq '127.0.0.1' -and $candidate.token.Length -eq 64) {
+                    if ($Portable) {
+                        $script:appProcess = Find-PortableApp
+                        if ($null -eq $script:appProcess) { Start-Sleep -Milliseconds 100; continue }
+                    }
                     $script:session = $candidate
                     return
                 }
@@ -54,7 +95,7 @@ function Start-TestApp {
         }
         Start-Sleep -Milliseconds 100
     }
-    throw 'The app did not create a valid loopback session within 30 seconds.'
+    throw 'The app did not create a valid loopback session before the startup deadline.'
 }
 
 function Invoke-TestRequest {
@@ -94,13 +135,31 @@ function Stop-TestApp {
     if ($script:appProcess.ExitCode -ne 0) { throw "The app exited with code $($script:appProcess.ExitCode)." }
     $script:appProcess.Dispose()
     $script:appProcess = $null
+    if ($null -ne $script:launcherProcess) {
+        if (-not $script:launcherProcess.WaitForExit(5000) -or $script:launcherProcess.ExitCode -ne 0) {
+            throw 'The portable bootstrap did not exit successfully.'
+        }
+        $script:launcherProcess.Dispose()
+        $script:launcherProcess = $null
+    }
     $script:session = $null
 }
 
 try {
+    if ($Portable) {
+        Write-Host ('Portable EXE SHA256: ' + (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash)
+    }
     Start-TestApp
     $initial = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     Assert-Check ($initial.config.version -eq 1 -and @($initial.config.projects).Count -eq 3 -and $initial.system.platform -eq 'windows') 'default configuration loads in the Windows app'
+    if ($Portable) {
+        $firstRuntimePath = $script:runtimePath
+        $payloadDirectory = Split-Path -Parent $firstRuntimePath
+        $buildLog = Join-Path $payloadDirectory 'build.log'
+        Assert-Check ((Test-Path -LiteralPath $buildLog) -and (Test-Path -LiteralPath (Join-Path $payloadDirectory 'backend\Program.cs')) -and (Test-Path -LiteralPath (Join-Path $payloadDirectory 'ui\app.js'))) 'downloadable EXE extracts and compiles a working app into an isolated fresh cache'
+        $firstRuntimeWrite = [IO.File]::GetLastWriteTimeUtc($firstRuntimePath).Ticks
+        $firstBuildLogWrite = [IO.File]::GetLastWriteTimeUtc($buildLog).Ticks
+    }
 
     $page = Invoke-TestRequest -Path '/'
     Assert-Check ($page.Content.Contains('AI-Launch') -and $page.Headers.ContainsKey('Content-Security-Policy')) 'embedded UI assets are served with security headers'
@@ -153,9 +212,16 @@ try {
     $reloaded = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $restored = @($reloaded.config.projects | Where-Object id -eq 'ci-unicode-project')
     Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command) 'configuration persists across a real process restart'
+    if ($Portable) {
+        Assert-Check ($script:runtimePath -ceq $firstRuntimePath -and [IO.File]::GetLastWriteTimeUtc($firstRuntimePath).Ticks -eq $firstRuntimeWrite -and [IO.File]::GetLastWriteTimeUtc($buildLog).Ticks -eq $firstBuildLogWrite) 'cached portable restart reuses the compiled app without running the compiler again'
+    }
     Stop-TestApp
     Write-Host "Windows smoke checks passed: $script:passed. No project command or browser was launched."
 } finally {
+    if ($Portable -and $null -eq $script:appProcess -and $null -ne $script:launcherProcess) {
+        try { $script:appProcess = Find-PortableApp }
+        catch { Write-Warning 'Could not inspect the portable child during cleanup.' }
+    }
     if ($null -ne $script:appProcess) {
         if (-not $script:appProcess.HasExited) {
             # Only terminate the child created by this test, never another app.
@@ -163,6 +229,13 @@ try {
             [void] $script:appProcess.WaitForExit(5000)
         }
         $script:appProcess.Dispose()
+    }
+    if ($null -ne $script:launcherProcess) {
+        if (-not $script:launcherProcess.HasExited) {
+            $script:launcherProcess.Kill($true)
+            [void] $script:launcherProcess.WaitForExit(5000)
+        }
+        $script:launcherProcess.Dispose()
     }
     Remove-Item -LiteralPath $configDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }

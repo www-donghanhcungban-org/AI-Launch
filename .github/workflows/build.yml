@@ -63,6 +63,10 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows.ps1
 
+      - name: Verify downloadable EXE first launch and cached restart
+        shell: pwsh
+        run: ./scripts/test-windows.ps1 -Executable ./downloads/AI-Launch.exe -Portable
+
       - name: Upload compiled Windows app
         uses: actions/upload-artifact@v6
         with:
