@@ -9,7 +9,7 @@
 | **[AI-Launch-Windows.zip](downloads/AI-Launch-Windows.zip)** | Tải về, chọn **Extract All**, mở thư mục `AI-Launch`, rồi chạy `AI-Launch.exe`. Có hướng dẫn tiếng Việt đi kèm. |
 | **[AI-Launch.exe](downloads/AI-Launch.exe)** | File chạy trực tiếp cho Windows 10/11 x64. |
 
-Trên trang tệp của GitHub, dùng nút **Download raw file** để tải. Repository riêng tư yêu cầu đăng nhập tài khoản GitHub có quyền truy cập.
+Trên trang tệp của GitHub, dùng nút **Download raw file** hoặc **View raw** để tải.
 
 ## Bắt đầu
 
@@ -21,9 +21,20 @@ Trên trang tệp của GitHub, dùng nút **Download raw file** để tải. Re
 
 Ba dự án ban đầu **X-Templates**, **X-Working** và **Agent Desktop** là mẫu. Trong Ubuntu, chạy `pwd` tại thư mục dự án để lấy đường dẫn chính xác.
 
+## 12 theme trong bản 1.1.0
+
+Bấm nút bảng màu trên thanh trên cùng, hoặc vào **Cài đặt → Giao diện**. Chọn một ô để xem trước toàn bộ không gian ngay, rồi bấm **Lưu cài đặt**. Nút **Hủy**, phím Escape hoặc đóng cửa sổ cài đặt trả về theme đã lưu.
+
+| Nhóm | Theme |
+| --- | --- |
+| Tối | Mint, Midnight, Ocean, Forest, Violet, Rose, Ember, Graphite |
+| Sáng | Cloud, Pearl, Sakura, Sand |
+
+Theme được lưu cùng cấu hình, giữ nguyên khi mở lại ứng dụng và đi theo file xuất/nhập JSON. Cấu hình cũ tiếp tục dùng Mint. Lựa chọn này thay đổi giao diện AI-Launch; cửa sổ Windows Terminal dùng theme riêng của Terminal.
+
 ## Chức năng
 
-- Giao diện tiếng Việt, nền tối và các thẻ dự án có màu/biểu tượng riêng.
+- Giao diện tiếng Việt với 12 theme sáng/tối, thẻ xem trước và màu/biểu tượng riêng cho dự án.
 - Thêm, sửa, nhân bản, xóa, tìm kiếm và ghim dự án yêu thích.
 - Nhiều lệnh tùy chỉnh cho mỗi dự án; lựa chọn lệnh mặc định.
 - Mở Windows Terminal/console, thư mục WSL hoặc VS Code.

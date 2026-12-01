@@ -15,10 +15,10 @@ import struct
 import subprocess
 import tempfile
 
-APP_VERSION = '1.0.0'
+APP_VERSION = '1.1.0'
 MANIFEST = b'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="AILaunch.App" type="win32"/>
+  <assemblyIdentity version="1.1.0.0" processorArchitecture="*" name="AILaunch.App" type="win32"/>
   <description>AI-Launch WSL Project Launcher</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
     <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
@@ -185,7 +185,9 @@ def version_resource():
     stringinfo=version_block('StringFileInfo',children=[table],text=True)
     var=version_block('Translation',struct.pack('<HH',0x409,1200))
     varinfo=version_block('VarFileInfo',children=[var],text=True)
-    fixed=struct.pack('<13I',0xFEEF04BD,0x10000,1<<16,0,1<<16,0,0x3f,0,0x40004,1,0,0,0)
+    major,minor,patch = (int(part) for part in APP_VERSION.split('.'))
+    version_ms,version_ls = (major<<16)|minor,patch<<16
+    fixed=struct.pack('<13I',0xFEEF04BD,0x10000,version_ms,version_ls,version_ms,version_ls,0x3f,0,0x40004,1,0,0,0)
     return version_block('VS_VERSION_INFO',fixed,[stringinfo,varinfo])
 
 def make_resources(icon: bytes | None):

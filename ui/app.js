@@ -10,6 +10,21 @@
   const safeColor = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#a8f0c6';
   const iconNames = ['layers', 'cube', 'spark', 'terminal', 'code'];
   const colors = ['#a8f0c6', '#adbcff', '#ecc08d', '#ed9eaf', '#91cce6'];
+  const themes = [
+    {id: 'dark', name: 'Mint', description: 'Bạc hà', tone: 'dark'},
+    {id: 'midnight', name: 'Midnight', description: 'Xanh đêm', tone: 'dark'},
+    {id: 'ocean', name: 'Ocean', description: 'Biển sâu', tone: 'dark'},
+    {id: 'forest', name: 'Forest', description: 'Rừng xanh', tone: 'dark'},
+    {id: 'violet', name: 'Violet', description: 'Tím dịu', tone: 'dark'},
+    {id: 'rose', name: 'Rose', description: 'Hồng trầm', tone: 'dark'},
+    {id: 'ember', name: 'Ember', description: 'Lửa ấm', tone: 'dark'},
+    {id: 'graphite', name: 'Graphite', description: 'Than chì', tone: 'dark'},
+    {id: 'cloud', name: 'Cloud', description: 'Mây trắng', tone: 'light'},
+    {id: 'pearl', name: 'Pearl', description: 'Ngọc trai', tone: 'light'},
+    {id: 'sakura', name: 'Sakura', description: 'Hoa anh đào', tone: 'light'},
+    {id: 'sand', name: 'Sand', description: 'Cát ấm', tone: 'light'}
+  ];
+  const themeFor = id => themes.find(theme => theme.id === id) || themes[0];
   const presets = {
     codex: {label: 'Codex', command: 'codex'},
     claude: {label: 'Claude Code', command: 'claude'},
@@ -29,11 +44,13 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.0.0', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.1.0', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
   let heartbeatTimer;
+  let settingsTheme = null;
+  let themeFilter = 'all';
   let noteDismissed = false;
   try { noteDismissed = localStorage.getItem('ailaunch-hide-setup') === '1'; } catch (_) {}
   $('#setup-note').hidden = noteDismissed;
@@ -104,6 +121,7 @@
 
   function render() {
     if (!state.config) return;
+    applyTheme(settingsTheme || state.config.settings?.theme);
     const projects = state.config.projects || [];
     const examplePaths = {'x-templates': '~/projects/xtemplates', 'x-working': '~/projects/x-working', 'agent-desktop': '~/projects/agent-desktop'};
     $('#setup-note').hidden = noteDismissed || !projects.some(project => examplePaths[project.id] === project.path);
@@ -164,7 +182,7 @@
     $('#selected-name').textContent = project.name;
     $('#selected-name').title = project.name;
     $('#selected-icon').innerHTML = svg(iconFor(project));
-    $('#selected-icon').style.color = safeColor(project.color);
+    $('#selected-icon').style.setProperty('--card-accent', safeColor(project.color));
     const commandSelect = $('#selected-command');
     commandSelect.replaceChildren();
     (project.commands || []).forEach(item => {
@@ -208,7 +226,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    state.version = data.version || '1.0.0';
+    state.version = data.version || '1.1.0';
     state.configPath = data.configPath || '';
     render();
     $('#connection-overlay').hidden = true;
@@ -379,8 +397,7 @@
     $('#confirm-title').textContent = title;
     $('#confirm-description').textContent = description;
     $('#confirm-action').textContent = action;
-    $('#confirm-action').className = `button ${danger ? 'danger-confirm' : 'primary'}`;
-    $('#confirm-action').style.cssText = danger ? 'background:#693d3e;border-color:#9b5d5e;color:#f5d0d1' : '';
+    $('#confirm-action').className = `button ${danger ? 'danger' : 'primary'}`;
     $('#confirm-action').disabled = false;
     $('#confirm-extra').innerHTML = extra;
     confirmCallback = callback;
@@ -399,12 +416,53 @@
     }});
   }
 
+  function applyTheme(id) {
+    const theme = themeFor(id);
+    document.documentElement.dataset.theme = theme.id;
+    document.documentElement.style.colorScheme = theme.tone;
+    $('meta[name="color-scheme"]').content = theme.tone;
+    $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    $('#theme-quick-name').textContent = theme.name;
+    $('#theme-button').title = `Đổi giao diện · ${theme.name}`;
+    $('#theme-button').setAttribute('aria-label', `Đổi giao diện, đang dùng ${theme.name}`);
+  }
+
+  function createThemePicker() {
+    $('#theme-grid').innerHTML = themes.map(theme => `<label class="theme-option" data-theme="${theme.id}" data-tone="${theme.tone}">
+      <input type="radio" name="theme" value="${theme.id}" aria-label="${theme.name} — ${theme.description}, giao diện ${theme.tone === 'dark' ? 'tối' : 'sáng'}">
+      <span class="theme-preview" aria-hidden="true"><span class="theme-preview-sidebar"><i></i><i></i><i></i></span><span class="theme-preview-main"><span class="theme-preview-lines"><i></i><i></i><i></i></span><span class="theme-preview-cards"><i></i><i></i><i></i></span></span></span>
+      <span class="theme-option-meta"><span class="theme-option-name">${theme.name}</span><span class="theme-option-tone">${theme.tone === 'dark' ? 'Tối' : 'Sáng'} · ${theme.description}</span></span><span class="theme-option-check" aria-hidden="true">${svg('check')}</span>
+    </label>`).join('');
+  }
+
+  function renderThemeSelection() {
+    const selected = themeFor(settingsTheme || state.config?.settings?.theme);
+    const saved = themeFor(state.config?.settings?.theme);
+    $$('.theme-option').forEach(option => {
+      const isSelected = option.dataset.theme === selected.id;
+      option.classList.toggle('selected', isSelected);
+      $('input', option).checked = isSelected;
+      option.hidden = themeFilter !== 'all' && option.dataset.tone !== themeFilter;
+    });
+    $$('.theme-filter').forEach(button => {
+      const isActive = button.dataset.filter === themeFilter;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-pressed', String(isActive));
+    });
+    $('#theme-current').textContent = `${selected.id === saved.id ? 'Đang dùng' : 'Xem trước'}: ${selected.name}`;
+  }
+
   function openSettings() {
     if (!state.config) return;
     $('#setting-terminal').value = state.config.settings?.terminal || 'auto';
     $('#setting-keepopen').checked = state.config.settings?.keepOpen !== false;
+    $('#settings-form-error').hidden = true;
+    settingsTheme = themeFor(state.config.settings?.theme).id;
+    themeFilter = 'all';
+    renderThemeSelection();
     renderSystem();
     openDialog('#settings-dialog');
+    $('#settings-dialog .modal-body').scrollTop = 0;
   }
 
   async function exportConfig() {
@@ -567,19 +625,42 @@
   });
   $('#confirm-dialog').addEventListener('close', () => { confirmCallback = null; });
   ['#settings-button', '#top-settings', '#environment-details'].forEach(id => $(id).addEventListener('click', openSettings));
+  $('#theme-button').addEventListener('click', () => {
+    openSettings();
+    $('#theme-grid input:checked')?.focus({preventScroll: true});
+  });
+  createThemePicker();
+  $('#theme-grid').addEventListener('change', event => {
+    if (!event.target.matches('input[name="theme"]')) return;
+    settingsTheme = themeFor(event.target.value).id;
+    applyTheme(settingsTheme);
+    renderThemeSelection();
+  });
+  $$('.theme-filter').forEach(button => button.addEventListener('click', () => {
+    themeFilter = button.dataset.filter;
+    renderThemeSelection();
+  }));
+  $('#settings-dialog').addEventListener('close', () => {
+    settingsTheme = null;
+    applyTheme(state.config?.settings?.theme);
+  });
   ['#help-button', '#setup-help'].forEach(id => $(id).addEventListener('click', () => openDialog('#help-dialog')));
   $('#dismiss-note').addEventListener('click', () => { noteDismissed = true; $('#setup-note').hidden = true; try { localStorage.setItem('ailaunch-hide-setup', '1'); } catch (_) {} });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = $('#save-settings');
     button.disabled = true;
+    $('#settings-form-error').hidden = true;
     try {
       const config = clone(state.config);
-      config.settings = {...config.settings, terminal: $('#setting-terminal').value, keepOpen: $('#setting-keepopen').checked, theme: 'dark'};
+      config.settings = {...config.settings, terminal: $('#setting-terminal').value, keepOpen: $('#setting-keepopen').checked, theme: themeFor(settingsTheme || config.settings?.theme).id};
       await saveConfig(config);
       $('#settings-dialog').close();
       toast('Đã lưu cài đặt không gian.');
-    } catch (error) { toast(error.message, 'error'); }
+    } catch (error) {
+      $('#settings-form-error').textContent = error.message;
+      $('#settings-form-error').hidden = false;
+    }
     finally { button.disabled = false; }
   });
   $('#refresh-system').addEventListener('click', async () => {

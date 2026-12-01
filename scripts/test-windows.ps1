@@ -151,7 +151,7 @@ try {
     }
     Start-TestApp
     $initial = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
-    Assert-Check ($initial.config.version -eq 1 -and @($initial.config.projects).Count -eq 3 -and $initial.system.platform -eq 'windows') 'default configuration loads in the Windows app'
+    Assert-Check ($initial.config.version -eq 1 -and @($initial.config.projects).Count -eq 3 -and $initial.config.settings.theme -ceq 'dark' -and $initial.system.platform -eq 'windows') 'default configuration and Mint theme load in the Windows app'
     if ($Portable) {
         $firstRuntimePath = $script:runtimePath
         $payloadDirectory = Split-Path -Parent $firstRuntimePath
@@ -169,7 +169,13 @@ try {
     [void] (Invoke-TestRequest -Path '/api/heartbeat' -Method POST -Body @{} -Origin 'https://example.invalid' -ExpectedStatus 403)
     Assert-Check $true 'API rejects a foreign origin'
 
+    $legacy = $initial.config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
+    $legacy.settings.PSObject.Properties.Remove('theme')
+    $legacySaved = (Invoke-TestRequest -Path '/api/config' -Method POST -Body $legacy).Content | ConvertFrom-Json
+    Assert-Check ($legacySaved.config.settings.theme -ceq 'dark') 'older configuration without a theme retains the Mint default'
+
     $config = $initial.config
+    $config.settings.theme = 'sakura'
     $sample = [pscustomobject] @{
         id = 'ci-unicode-project'
         name = 'Dự án kiểm tra'
@@ -191,7 +197,7 @@ try {
     [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $config)
     $saved = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $savedSample = @($saved.config.projects | Where-Object id -eq 'ci-unicode-project')
-    Assert-Check ($savedSample.Count -eq 1 -and $savedSample[0].path -ceq $sample.path -and $savedSample[0].commands[0].command -ceq $sample.commands[0].command) 'configuration preserves Unicode, quotes and multiline commands'
+    Assert-Check ($savedSample.Count -eq 1 -and $savedSample[0].path -ceq $sample.path -and $savedSample[0].commands[0].command -ceq $sample.commands[0].command -and $saved.config.settings.theme -ceq 'sakura') 'configuration preserves Unicode, multiline commands and the selected theme'
 
     $backup = Get-Content -LiteralPath (Join-Path $configDirectory 'config.backup.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Assert-Check (@($backup.projects).Count -eq 3) 'saving preserves the previous configuration backup'
@@ -200,18 +206,22 @@ try {
     $invalid.projects[0].path = 'relative/path'
     [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $invalid -ExpectedStatus 400)
     Assert-Check ((Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash -ceq $validHash) 'invalid configuration cannot overwrite saved data'
+    $unknownTheme = $config | ConvertTo-Json -Depth 32 | ConvertFrom-Json
+    $unknownTheme.settings.theme = 'not-a-supported-theme'
+    [void] (Invoke-TestRequest -Path '/api/config' -Method POST -Body $unknownTheme -ExpectedStatus 400)
+    Assert-Check ((Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash -ceq $validHash) 'an unsupported theme is rejected without overwriting the saved configuration'
 
     $preview = (Invoke-TestRequest -Path '/api/preview' -Method POST -Body @{ projectId = $sample.id; commandId = 'ci-command' }).Content | ConvertFrom-Json
     Assert-Check ($preview.display.Contains('wsl.exe') -and $preview.script.Contains('base64') -and $preview.script.Contains('builtin cd')) 'command preview is generated without executing the configured command'
     $exported = (Invoke-TestRequest -Path '/api/export').Content | ConvertFrom-Json
-    Assert-Check (@($exported.projects).Count -eq 4) 'export includes the saved projects'
+    Assert-Check (@($exported.projects).Count -eq 4 -and $exported.settings.theme -ceq 'sakura') 'export includes the saved projects and selected theme'
 
     Stop-TestApp
     Assert-Check (-not (Test-Path -LiteralPath $sessionFile)) 'normal shutdown removes the session file'
     Start-TestApp
     $reloaded = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $restored = @($reloaded.config.projects | Where-Object id -eq 'ci-unicode-project')
-    Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command) 'configuration persists across a real process restart'
+    Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command -and $reloaded.config.settings.theme -ceq 'sakura') 'projects and selected theme persist across a real process restart'
     if ($Portable) {
         Assert-Check ($script:runtimePath -ceq $firstRuntimePath -and [IO.File]::GetLastWriteTimeUtc($firstRuntimePath).Ticks -eq $firstRuntimeWrite -and [IO.File]::GetLastWriteTimeUtc($buildLog).Ticks -eq $firstBuildLogWrite) 'cached portable restart reuses the compiled app without running the compiler again'
     }

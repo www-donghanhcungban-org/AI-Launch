@@ -13,14 +13,14 @@ using System.Threading;
 [assembly: AssemblyTitle("AI-Launch")]
 [assembly: AssemblyDescription("Your projects. One launch away.")]
 [assembly: AssemblyProduct("AI-Launch")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace AILaunch
 {
     public static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         private static string logPath;
         private static readonly object logGate = new object();
 

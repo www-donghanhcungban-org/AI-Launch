@@ -91,6 +91,10 @@ namespace AILaunch
     {
         private static readonly Regex Identifier = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$", RegexOptions.CultureInvariant);
         private static readonly Regex Color = new Regex(@"^#[0-9a-fA-F]{6}$", RegexOptions.CultureInvariant);
+        private static readonly HashSet<string> ThemeKeys = new HashSet<string>(StringComparer.Ordinal) {
+            "dark", "midnight", "ocean", "forest", "violet", "rose", "ember", "graphite",
+            "cloud", "pearl", "sakura", "sand"
+        };
 
         private static List<LaunchCommand> DefaultCommands()
         {
@@ -123,7 +127,7 @@ namespace AILaunch
             if (c.settings == null) c.settings = new Settings();
             if (c.settings.terminal != "auto" && c.settings.terminal != "windows-terminal" && c.settings.terminal != "console") throw new ArgumentException("Tùy chọn terminal không hợp lệ.");
             if (String.IsNullOrEmpty(c.settings.theme)) c.settings.theme = "dark";
-            if (c.settings.theme != "dark") throw new ArgumentException("Phiên bản này sử dụng giao diện tối.");
+            if (!ThemeKeys.Contains(c.settings.theme)) throw new ArgumentException("Giao diện không hợp lệ. Hãy chọn một trong 12 giao diện có sẵn trong Cài đặt.");
             var projectIDs = new HashSet<string>(StringComparer.Ordinal);
             foreach (Project p in c.projects)
             {
