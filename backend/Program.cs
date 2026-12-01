@@ -13,14 +13,14 @@ using System.Threading;
 [assembly: AssemblyTitle("AI-Launch")]
 [assembly: AssemblyDescription("Your projects. One launch away.")]
 [assembly: AssemblyProduct("AI-Launch")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace AILaunch
 {
     public static class Program
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.1";
         private static string logPath;
         private static readonly object logGate = new object();
 
@@ -365,8 +365,13 @@ namespace AILaunch
             }
             if (r.Path == "/api/clone")
             {
+                CloneRequest request;
+                try { request = Json.Decode<CloneRequest>(r.Body); }
+                catch (ArgumentException) { throw new ArgumentException("Yêu cầu tải kho mã không hợp lệ."); }
+                catch (InvalidOperationException) { throw new ArgumentException("Yêu cầu tải kho mã không hợp lệ."); }
                 if (!Monitor.TryEnter(cloneGate)) { SendJson(stream, 409, new { error="Đang tải một kho mã khác. Hãy đợi thao tác đó hoàn tất." }); return; }
-                try { SendJson(stream, 200, Platform.CloneRepository(Json.Decode<CloneRequest>(r.Body))); }
+                try { SendJson(stream, 200, Platform.CloneRepository(request)); }
+                catch (InvalidOperationException e) { TryError(stream, 400, e.Message); }
                 finally { Monitor.Exit(cloneGate); }
                 return;
             }

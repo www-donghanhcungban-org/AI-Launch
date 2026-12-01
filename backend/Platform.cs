@@ -408,7 +408,7 @@ namespace AILaunch
                 "cd / || exit 66\n" +
                 "unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS\n" +
                 "export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false SSH_ASKPASS_REQUIRE=never\n" +
-                "export GIT_SSH_COMMAND='/usr/bin/ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectionAttempts=1 -oConnectTimeout=15'\n" +
+                "export GIT_SSH_VARIANT=ssh GIT_SSH_COMMAND='/usr/bin/ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectionAttempts=1 -oConnectTimeout=15'\n" +
                 // Only the selected transport can be used, including after an insteadOf rewrite.
                 // Credentials and raw remote messages stay out of the API response and log.
                 "git -c core.hooksPath=/dev/null -c http.followRedirects=false clone --no-checkout --no-recurse-submodules --template= -- \"$url\" \"$dest\" </dev/null >/dev/null 2>&1 || exit 66\n" +
@@ -442,8 +442,12 @@ namespace AILaunch
                 case 67: throw new InvalidOperationException("Đã tải dữ liệu Git nhưng chưa chuẩn bị được tệp làm việc. Hãy kiểm tra thư mục đích trong Ubuntu.");
                 case 0:
                     string[] lines = output.stdout.Replace("\r\n", "\n").Split('\n');
-                    if (lines.Length >= 2 && lines[0] == "__AILAUNCH_CLONE_OK__" && lines[1].StartsWith("/", StringComparison.Ordinal) && !ContainsControls(lines[1]))
-                        return new CloneResult { ok = true, path = lines[1], distro = lines.Length >= 3 && !ContainsControls(lines[2]) ? lines[2] : distro };
+                    int marker = Array.IndexOf(lines, "__AILAUNCH_CLONE_OK__");
+                    if (marker >= 0 && marker + 1 < lines.Length && lines[marker + 1].StartsWith("/", StringComparison.Ordinal) && !ContainsControls(lines[marker + 1]))
+                    {
+                        string actualDistro = marker + 2 < lines.Length ? lines[marker + 2] : "";
+                        return new CloneResult { ok = true, path = lines[marker + 1], distro = actualDistro != "" && !ContainsControls(actualDistro) ? actualDistro : distro };
+                    }
                     break;
             }
             throw new InvalidOperationException("Không xác nhận được kết quả tải kho mã. Kiểm tra bản Linux và thư mục đích trong WSL.");
