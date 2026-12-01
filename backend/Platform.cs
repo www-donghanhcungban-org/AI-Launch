@@ -129,7 +129,11 @@ namespace AILaunch
         private static string JoinArguments(IEnumerable<string> args)
         {
             List<string> quoted = new List<string>();
-            foreach (string arg in args) quoted.Add(QuoteArgument(arg));
+            // wsl.exe parses its control flags from the raw command line: quoting
+            // flags such as --list can cause it to treat them as Linux commands.
+            foreach (string arg in args)
+                quoted.Add(String.IsNullOrEmpty(arg) || arg.IndexOfAny(new char[] { ' ', '\t', '\n', '\v', '"' }) >= 0
+                    ? QuoteArgument(arg) : arg);
             return String.Join(" ", quoted.ToArray());
         }
 
@@ -212,7 +216,9 @@ namespace AILaunch
                 ProcessOutput output = HiddenOutput(wsl, new string[] { "--list", "--quiet" }, 10000);
                 if (output.exitCode != 0)
                 {
-                    system.message = "WSL chưa sẵn sàng. Mở PowerShell và kiểm tra bằng wsl --list --verbose.";
+                    string detail = output.text.Length > 500 ? output.text.Substring(0, 500) : output.text;
+                    system.message = output.timedOut ? "WSL không phản hồi kịp. Hãy kiểm tra lại." :
+                        "Không kiểm tra được WSL (mã " + output.exitCode + ")." + (detail == "" ? "" : " " + detail);
                     return system;
                 }
                 foreach (string raw in output.stdout.Split('\n'))
