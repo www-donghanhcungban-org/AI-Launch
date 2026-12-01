@@ -25,6 +25,8 @@ namespace AILaunch
         public string color { get; set; }
         public string icon { get; set; }
         public bool favorite { get; set; }
+        public bool? showOnLauncher { get; set; }
+        public string launcherMode { get; set; }
         public List<LaunchCommand> commands { get; set; }
         public string defaultCommandId { get; set; }
         public string lastOpened { get; set; }
@@ -147,6 +149,9 @@ namespace AILaunch
                 if (!Color.IsMatch(p.color)) throw new ArgumentException("Màu dự án phải có dạng #8af0c2.");
                 if (String.IsNullOrEmpty(p.icon)) p.icon = "terminal";
                 if (p.icon.Length > 40) throw new ArgumentException("Tên biểu tượng quá dài.");
+                if (String.IsNullOrEmpty(p.launcherMode)) p.launcherMode = "terminal";
+                if (p.launcherMode != "terminal" && p.launcherMode != "command" && p.launcherMode != "editor" && p.launcherMode != "folder")
+                    throw new ArgumentException("Cách mở từ màn hình chính của " + p.name + " không hợp lệ.");
                 if (p.commands == null || p.commands.Count < 1 || p.commands.Count > 24) throw new ArgumentException("Mỗi dự án cần có từ 1 đến 24 lệnh.");
                 var commandIDs = new HashSet<string>(StringComparer.Ordinal);
                 foreach (LaunchCommand cmd in p.commands)

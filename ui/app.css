@@ -646,3 +646,177 @@ body{background:var(--bg);color:var(--text)}
 @media(max-width:760px){.command-matrix{padding:8px 12px 12px}.matrix-row.project-card{min-height:104px}.matrix-command{width:58px;height:58px;border-radius:17px}.matrix-command .icon{width:28px;height:28px}}
 /* Keep the project menu reachable at the bottom of the scrollable matrix. */
 .command-matrix:has(.card-menu){padding-bottom:240px}
+
+/* The launcher is a separate surface from the workspace. */
+.launcher-home {
+  --scene-accent: color-mix(in srgb, var(--terminal-accent) 73%, #50c9ff);
+  --scene-label: #edf8ff;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 410px;
+  overflow: hidden;
+}
+.pentagon-stage {
+  position: relative;
+  width: min(100%, max(410px, 100vh), 750px);
+  aspect-ratio: 1;
+}
+.launcher-rings {
+  position: absolute;
+  inset: 16%;
+  border: 1px solid color-mix(in srgb, var(--muted) 42%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.pentagon-node {
+  --pentagon: polygon(50% 0%, 98% 35%, 80% 94%, 20% 94%, 2% 35%);
+  position: absolute;
+  z-index: 1;
+  top: var(--y, 50%);
+  left: var(--x, 50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 5px;
+  border-radius: 17px;
+  transform: translate(-50%, -50%);
+  color: var(--scene-label);
+}
+.pentagon-node:active:not(:disabled) { transform: translate(-50%, -50%); }
+.pentagon-node:focus-visible { outline-color: var(--mint); }
+.pentagon-node:hover, .pentagon-node:focus-visible { z-index: 3; }
+.pentagon-jewel {
+  --bezel: 1px;
+  --highlight: color-mix(in srgb, var(--jewel-color) 55%, #fff);
+  --dark-glass: color-mix(in srgb, var(--jewel-color) 44%, #0c253e);
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: var(--jewel-size);
+  height: var(--jewel-size);
+  filter: drop-shadow(0 14px 20px #020a13b8) drop-shadow(0 2px 15px color-mix(in srgb, var(--jewel-color) 26%, transparent));
+  transition: transform .24s ease, filter .24s ease;
+}
+.pentagon-jewel::before, .pentagon-face, .pentagon-sheen {
+  position: absolute;
+  clip-path: var(--pentagon);
+}
+.pentagon-jewel::before {
+  content: '';
+  inset: 0;
+  z-index: -2;
+  background: conic-gradient(from 45deg, #ffffff50, var(--highlight), #1a4560, var(--jewel-color), #f6ffff 82%, var(--highlight));
+}
+.pentagon-face {
+  inset: var(--bezel);
+  z-index: -1;
+  background: radial-gradient(ellipse at 48% 1%, #ffffff9e, transparent 45%),
+    linear-gradient(148deg, var(--jewel-color) 3%, var(--dark-glass) 53%, #0b2137 84%, var(--dark-glass));
+}
+.pentagon-facet {
+  position: absolute;
+  inset: 8%;
+  z-index: -1;
+  clip-path: polygon(50% 0, 95% 35%, 78% 94%, 22% 94%, 5% 35%);
+  background: conic-gradient(from 18deg, #ffffff0e 0 14%, #06172a44 14% 33%, #c7ffff26 33% 57%, #081d3230 57% 77%, #ffffff60 77% 92%, #ffffff0e 92%);
+}
+.pentagon-sheen {
+  inset: var(--bezel);
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(118deg, transparent 28%, #d9ffff55 47%, #ffffff19 54%, transparent 69%) -130% 0 / 235% 100% no-repeat;
+  opacity: .55;
+  transition: background-position .48s ease;
+}
+.pentagon-jewel .icon {
+  position: relative;
+  z-index: 1;
+  color: #f1fcff;
+  width: 36%;
+  height: 36%;
+  stroke-width: 1.5;
+  transform: translateY(-24%);
+  filter: drop-shadow(0 2px 5px #051824cf);
+}
+.pentagon-node:hover .pentagon-jewel, .pentagon-node:focus-visible .pentagon-jewel {
+  transform: translateY(-4px) scale(1.05);
+  filter: drop-shadow(0 18px 24px #020a1390) drop-shadow(0 1px 19px color-mix(in srgb, var(--jewel-color) 46%, transparent));
+}
+.pentagon-node:hover .pentagon-sheen, .pentagon-node:focus-visible .pentagon-sheen { background-position: 120% 0; }
+.pentagon-label {
+  position: absolute;
+  top: 66%;
+  max-width: calc(var(--jewel-size) * .71);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(10px, 1vw, 12px);
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 2px 6px #030b17;
+}
+.launcher-core {
+  --jewel-size: clamp(110px, min(22vw, 30vh), 216px);
+  --jewel-color: var(--scene-accent);
+  z-index: 2;
+}
+.launcher-core .pentagon-jewel { --bezel: 2px; animation: launcher-arrive 4.4s cubic-bezier(.24,.68,.31,1); }
+.launcher-core .pentagon-sheen { animation: launcher-glint 3.6s ease-out; }
+.launcher-core .pentagon-label { font-size: 15px; letter-spacing: .04em; }
+.launcher-core .pentagon-jewel .icon { width: 30%; height: 30%; stroke-width: 1.25; }
+.repo-shortcut { --jewel-size: clamp(56px, min(11vw, 15vh), 104px); }
+.repo-shortcut[aria-busy="true"] .pentagon-jewel { opacity: .6; }
+.new-shortcut { --x: 50%; --y: 78%; --jewel-color: #7cb0c9; }
+.launcher-pages {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+}
+.launcher-pages .icon-button { position: relative; color: var(--text); }
+.launcher-pages .icon-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent-line);
+  clip-path: polygon(50% 0%, 98% 35%, 80% 94%, 20% 94%, 2% 35%);
+  z-index: -1;
+}
+#launcher-page { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.launcher-pages .icon-button[aria-disabled="true"] { opacity: .45; cursor: default; }
+#launcher-prev .icon, #back-to-launcher .icon { transform: rotate(180deg); }
+#back-to-launcher { flex-shrink: 0; }
+body:has(#launcher-home:not([hidden])) .toast-region { left: 50%; }
+@keyframes launcher-arrive {
+  0% { transform: translateY(7px) scale(.95); }
+  36% { transform: translateY(-9px) scale(1.035); }
+  74% { transform: translateY(3px) scale(.994); }
+  100% { transform: none; }
+}
+@keyframes launcher-glint {
+  0%, 16% { background-position: -130% 0; }
+  68%, 100% { background-position: 120% 0; }
+}
+@media (max-width: 520px) {
+  .launcher-core .pentagon-label { font-size: 14px; }
+  .repo-shortcut { --jewel-size: clamp(62px, 14vw, 72px); }
+}
+@media (max-height: 460px) {
+  .repo-shortcut { --jewel-size: 54px; }
+  .launcher-core { --jewel-size: 110px; }
+}
+@media (max-width: 380px) {
+  .launcher-core { --jewel-size: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launcher-core .pentagon-jewel, .launcher-core .pentagon-sheen { animation: none; }
+  .pentagon-node:hover .pentagon-jewel, .pentagon-node:focus-visible .pentagon-jewel { transform: none; }
+}

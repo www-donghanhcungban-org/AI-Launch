@@ -180,6 +180,8 @@ try {
     $config.settings.defaultProjectPath = '/home/liend'
     $sample = [pscustomobject] @{
         id = 'ci-unicode-project'
+        showOnLauncher = $false
+        launcherMode = 'editor'
         name = 'Dự án kiểm tra'
         description = 'Configuration round trip with Unicode and quotes'
         path = '~/projects/Dự án ''A'' $(printf literal)'
@@ -220,6 +222,8 @@ try {
     $preview = (Invoke-TestRequest -Path '/api/preview' -Method POST -Body @{ projectId = $sample.id; commandId = 'ci-command' }).Content | ConvertFrom-Json
     Assert-Check ($preview.display.Contains('wsl.exe') -and $preview.script.Contains('base64') -and $preview.script.Contains('builtin cd')) 'command preview is generated without executing the configured command'
     $exported = (Invoke-TestRequest -Path '/api/export').Content | ConvertFrom-Json
+    $exportedShortcut = $exported.projects | Where-Object id -eq 'ci-unicode-project'
+    Assert-Check ($exportedShortcut.showOnLauncher -eq $false -and $exportedShortcut.launcherMode -ceq 'editor') 'export keeps the launcher visibility and action'
     Assert-Check (@($exported.projects).Count -eq 4 -and $exported.settings.theme -ceq 'sakura') 'export includes the saved projects and selected theme'
 
     Stop-TestApp
@@ -228,6 +232,8 @@ try {
     $reloaded = (Invoke-TestRequest -Path '/api/state').Content | ConvertFrom-Json
     $restored = @($reloaded.config.projects | Where-Object id -eq 'ci-unicode-project')
     Assert-Check ($restored.Count -eq 1 -and $restored[0].path -ceq $sample.path -and $restored[0].commands[0].command -ceq $sample.commands[0].command -and $reloaded.config.settings.theme -ceq 'sakura' -and $reloaded.config.settings.defaultProjectPath -ceq '/home/liend') 'projects and selected theme persist across a real process restart'
+    Assert-Check ($restored[0].showOnLauncher -eq $false -and $restored[0].launcherMode -ceq 'editor') 'launcher preferences survive a restart'
+    Assert-Check ($null -eq $reloaded.config.projects[0].showOnLauncher -and $reloaded.config.projects[0].launcherMode -ceq 'terminal') 'older projects receive the default launcher action'
     if ($Portable) {
         Assert-Check ($script:runtimePath -ceq $firstRuntimePath -and [IO.File]::GetLastWriteTimeUtc($firstRuntimePath).Ticks -eq $firstRuntimeWrite -and [IO.File]::GetLastWriteTimeUtc($buildLog).Ticks -eq $firstBuildLogWrite) 'cached portable restart reuses the compiled app without running the compiler again'
     }

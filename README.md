@@ -14,10 +14,12 @@ Trên trang tệp của GitHub, dùng nút **Download raw file** hoặc **View r
 ## Bắt đầu
 
 1. Đặt file `.exe` ở một thư mục cố định và nhấp đúp để mở.
-2. Chọn dự án, bấm **Chỉnh sửa**, nhập đường dẫn thật trong Ubuntu; ví dụ `~/projects/xtemplates`.
+2. Bấm ngũ giác **Cài đặt** ở giữa, rồi thêm hoặc chỉnh sửa dự án và nhập đường dẫn thật trong Ubuntu.
 3. Chọn bản WSL, hoặc để trống để ưu tiên Ubuntu chạy trên WSL 2. Nếu không tìm thấy Ubuntu WSL 2, ứng dụng dùng bản WSL mặc định.
-4. Nhập lệnh như `codex`, `claude`, `npm run dev` hoặc một đoạn Bash nhiều dòng.
-5. Bấm **Lưu dự án → Kiểm tra → Khởi chạy**. Có thể tạo shortcut Desktop cho từng dự án và lệnh.
+4. Bật **Hiện trên màn hình chính** và chọn cách mở. Mặc định lối tắt mở terminal trong repo. Bạn cũng có thể chọn lệnh mặc định, VS Code hoặc thư mục.
+5. Lưu dự án và dùng **Kiểm tra** để xác nhận đường dẫn. Bấm **Màn hình chính** hoặc Esc để trở về các lối tắt.
+
+Mỗi trang hiển thị tối đa sáu lối tắt. Dùng Tab để chọn, Enter hoặc Space để mở. Từ màn hình chính, Ctrl+K mở tìm kiếm và N mở form thêm dự án.
 
 Ba dự án ban đầu **X-Templates**, **X-Working** và **Agent Desktop** là mẫu. Trong Ubuntu, chạy `pwd` tại thư mục dự án để lấy đường dẫn chính xác.
 

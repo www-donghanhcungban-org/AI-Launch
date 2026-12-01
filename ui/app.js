@@ -33,6 +33,18 @@
   };
   const viewNames = {all: 'Tất cả dự án', favorites: 'Yêu thích', recent: 'Mở gần đây'};
   const titles = {all: 'Dự án của bạn', favorites: 'Dự án yêu thích', recent: 'Mở gần đây'};
+  const examplePaths = {'x-templates': '~/projects/xtemplates', 'x-working': '~/projects/x-working', 'agent-desktop': '~/projects/agent-desktop'};
+  const launcherModes = {terminal: 'Mở terminal', command: 'Chạy lệnh mặc định', editor: 'Mở bằng VS Code', folder: 'Mở thư mục'};
+  // Clockwise slots keep the center clear and leave room for labels at narrow widths.
+  const launcherLayouts = [
+    [[50, 16]],
+    [[19, 47], [81, 47]],
+    [[50, 15], [80, 66], [20, 66]],
+    [[28, 21], [72, 21], [72, 79], [28, 79]],
+    [[50, 14], [81, 35], [70, 80], [30, 80], [19, 35]],
+    [[29, 20], [71, 20], [82, 50], [71, 80], [29, 80], [18, 50]]
+  ];
+  const shortcutsPerPage = launcherLayouts.length;
   const params = new URLSearchParams(location.search);
   let token = params.get('token') || '';
   try {
@@ -44,7 +56,7 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.1.5', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.2.0', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
@@ -52,6 +64,7 @@
   let settingsTheme = null;
   let themeFilter = 'all';
   let noteDismissed = false;
+  let launcherPage = 0;
   try { noteDismissed = localStorage.getItem('ailaunch-hide-setup') === '1'; } catch (_) {}
   $('#setup-note').hidden = noteDismissed;
 
@@ -106,6 +119,38 @@
     return Number.isFinite(number) ? number : 0;
   }
 
+  function isExampleProject(project) { return examplePaths[project.id] === project.path; }
+
+  function showOnLauncher(project) { return project.showOnLauncher ?? !isExampleProject(project); }
+
+  function renderLauncher() {
+    const shortcuts = state.config.projects.filter(showOnLauncher);
+    const totalPages = Math.max(1, Math.ceil(shortcuts.length / shortcutsPerPage));
+    launcherPage = Math.min(launcherPage, totalPages - 1);
+    const start = launcherPage * shortcutsPerPage;
+    const page = shortcuts.slice(start, start + shortcutsPerPage);
+    const group = $('#launcher-projects');
+    const focusedId = group.contains(document.activeElement) ? document.activeElement.dataset.shortcutId : null;
+    const jewel = symbol => `<span class="pentagon-jewel" aria-hidden="true"><span class="pentagon-face"></span><span class="pentagon-facet"></span><span class="pentagon-sheen"></span>${svg(symbol)}</span>`;
+    group.innerHTML = page.length ? page.map((project, index) => {
+      const [x, y] = launcherLayouts[page.length - 1][index];
+      const mode = launcherModes[project.launcherMode] || launcherModes.terminal;
+      return `<button type="button" class="pentagon-node repo-shortcut" data-shortcut-id="${esc(project.id)}" style="--x:${x}%;--y:${y}%;--jewel-color:${safeColor(project.color)}" aria-label="${mode} · ${esc(project.name)}" title="${mode} · ${esc(project.name)}\n${esc(project.path)}">${jewel(iconFor(project))}<span class="pentagon-label">${esc(project.name)}</span></button>`;
+    }).join('') : `<button type="button" class="pentagon-node repo-shortcut new-shortcut" data-add-shortcut>${jewel('plus')}<span class="pentagon-label">Thêm repo</span></button>`;
+    $('#launcher-pages').hidden = totalPages === 1;
+    $('#launcher-prev').setAttribute('aria-disabled', String(launcherPage === 0));
+    $('#launcher-next').setAttribute('aria-disabled', String(launcherPage === totalPages - 1));
+    $('#launcher-page').textContent = `${launcherPage + 1} / ${totalPages}`;
+    if (focusedId) ($(`[data-shortcut-id="${CSS.escape(focusedId)}"]`, group) || $('#launcher-core')).focus({preventScroll: true});
+  }
+
+  function showWorkspace(open) {
+    closeMenus();
+    $('#launcher-home').hidden = open;
+    $('#workspace').hidden = !open;
+    $(open ? '#back-to-launcher' : '#launcher-core').focus({preventScroll: true});
+  }
+
   function projectsForView() {
     const query = state.query.trim().toLocaleLowerCase('vi');
     let projects = (state.config?.projects || []).filter(p => {
@@ -123,8 +168,7 @@
     if (!state.config) return;
     applyTheme(settingsTheme || state.config.settings?.theme);
     const projects = state.config.projects || [];
-    const examplePaths = {'x-templates': '~/projects/xtemplates', 'x-working': '~/projects/x-working', 'agent-desktop': '~/projects/agent-desktop'};
-    $('#setup-note').hidden = noteDismissed || !projects.some(project => examplePaths[project.id] === project.path);
+    $('#setup-note').hidden = noteDismissed || !projects.some(isExampleProject);
     if (!projects.some(p => p.id === state.selectedId)) state.selectedId = projects[0]?.id || '';
     $('#all-count').textContent = projects.length;
     $('#favorite-count').textContent = projects.filter(p => p.favorite).length;
@@ -136,6 +180,7 @@
       else button.removeAttribute('aria-current');
     });
     $('#app-version').textContent = `AI-Launch · ${state.version}`;
+    renderLauncher();
     renderGrid();
     renderPreview();
     renderSystem();
@@ -255,7 +300,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    state.version = data.version || '1.1.5';
+    state.version = data.version || '1.2.0';
     state.configPath = data.configPath || '';
     render();
     $('#connection-overlay').hidden = true;
@@ -303,17 +348,21 @@
     await saveConfig(config);
   }
 
-  async function runLaunch(mode = 'command', projectId = state.selectedId, targetButton = null) {
+  async function runLaunch(mode = 'command', projectId = state.selectedId, targetButton = null, commandId = '') {
     if (state.busy || !state.config) return;
     const project = state.config.projects.find(p => p.id === projectId);
-    const command = selectedCommand(project);
+    const command = commandId ? project?.commands.find(item => item.id === commandId) : selectedCommand(project);
     if (!project || !command && mode === 'command') return;
     state.selectedId = projectId;
     state.busy = true;
     const launchButton = targetButton || $('#launch-selected');
     const original = launchButton.innerHTML;
-    launchButton.disabled = true;
-    launchButton.innerHTML = '<span class="spinner"></span>Đang mở…';
+    const homeShortcut = launchButton.classList.contains('repo-shortcut');
+    if (homeShortcut) launchButton.setAttribute('aria-busy', 'true');
+    else {
+      launchButton.disabled = true;
+      launchButton.innerHTML = '<span class="spinner"></span>Đang mở…';
+    }
     $('#launch-selected').disabled = true;
     try {
       const result = await api('launch', {projectId: project.id, commandId: command?.id || '', mode}, {timeout: 45000});
@@ -323,8 +372,11 @@
     } catch (error) { toast(error.message, 'error', 7500); }
     finally {
       state.busy = false;
-      launchButton.disabled = false;
-      launchButton.innerHTML = original;
+      if (homeShortcut) launchButton.removeAttribute('aria-busy');
+      else {
+        launchButton.disabled = false;
+        launchButton.innerHTML = original;
+      }
       renderGrid();
       renderPreview();
     }
@@ -356,6 +408,8 @@
     $('#project-path').value = editor.path;
     $('#project-distro').value = editor.distro || '';
     $('#project-favorite').checked = !!editor.favorite;
+    $('#project-launcher-visible').checked = !existing || duplicate || showOnLauncher(editor);
+    $('#project-launcher-mode').value = editor.launcherMode || 'terminal';
     $('#delete-project').hidden = !editor.editingExisting;
     $('#project-form-error').hidden = true;
     $('#save-project').disabled = false;
@@ -396,6 +450,8 @@
     if (!editor || state.mutating) return;
     syncCommandRows();
     const project = {...editor, name: $('#project-name').value.trim(), description: $('#project-description').value.trim(), path: $('#project-path').value.trim(), distro: $('#project-distro').value.trim(), favorite: $('#project-favorite').checked};
+    project.showOnLauncher = $('#project-launcher-visible').checked;
+    project.launcherMode = $('#project-launcher-mode').value;
     delete project.editingExisting;
     project.commands = project.commands.map(command => ({...command, label: command.label.trim(), command: command.command.trim()}));
     const formError = $('#project-form-error');
@@ -584,6 +640,26 @@
   }
 
   // Main navigation and project selection.
+  $('#launcher-core').addEventListener('click', () => showWorkspace(true));
+  $('#back-to-launcher').addEventListener('click', () => showWorkspace(false));
+  $('#launcher-projects').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !state.config) return;
+    if (button.hasAttribute('data-add-shortcut')) {
+      showWorkspace(true);
+      openEditor();
+      return;
+    }
+    const project = state.config.projects.find(item => item.id === button.dataset.shortcutId);
+    if (project) runLaunch(project.launcherMode || 'terminal', project.id, button, project.defaultCommandId);
+  });
+  for (const [id, direction] of [['#launcher-prev', -1], ['#launcher-next', 1]]) {
+    $(id).addEventListener('click', event => {
+      if (event.currentTarget.getAttribute('aria-disabled') === 'true') return;
+      launcherPage += direction;
+      renderLauncher();
+    });
+  }
   $('.brand').addEventListener('click', event => { event.preventDefault(); state.view = 'all'; state.query = ''; $('#search').value = ''; render(); });
   $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => { state.view = button.dataset.view; state.query = ''; $('#search').value = ''; render(); }));
   $('#search').addEventListener('input', event => { state.query = event.target.value; renderGrid(); });
@@ -725,12 +801,25 @@
     if (event.repeat) return;
     const editing = /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable;
     const dialogOpen = !!$('dialog[open]');
-    if (event.key === 'Escape') { closeMenus(); return; }
+    if (event.key === 'Escape') {
+      if ($('.card-menu')) closeMenus();
+      else if (!dialogOpen && !$('#workspace').hidden) showWorkspace(false);
+      return;
+    }
     if (dialogOpen || !state.config) return;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); $('#search').focus(); $('#search').select(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if ($('#workspace').hidden) showWorkspace(true);
+      $('#search').focus(); $('#search').select();
+      return;
+    }
     if (editing || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key.toLowerCase() === 'n') { event.preventDefault(); openEditor(); }
-    if (event.key === 'Enter' && event.target.tagName !== 'BUTTON' && !event.target.closest('.project-card')) { event.preventDefault(); runLaunch('command'); }
+    if (event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      if ($('#workspace').hidden) showWorkspace(true);
+      openEditor();
+    }
+    if (!$('#workspace').hidden && event.key === 'Enter' && event.target.tagName !== 'BUTTON' && !event.target.closest('.project-card')) { event.preventDefault(); runLaunch('command'); }
   });
 
   heartbeat();
