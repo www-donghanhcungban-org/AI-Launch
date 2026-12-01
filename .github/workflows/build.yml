@@ -59,6 +59,14 @@ jobs:
         shell: cmd
         run: scripts\build-windows.cmd
 
+      - name: Verify Ubuntu WSL 2 selection
+        shell: pwsh
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /reference:dist/windows/AILaunch.App.exe /out:dist/windows/TestPreferredUbuntu.exe tests/TestPreferredUbuntu.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./dist/windows/TestPreferredUbuntu.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify local app API and configuration persistence
         shell: pwsh
         run: ./scripts/test-windows.ps1

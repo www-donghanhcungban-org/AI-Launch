@@ -15,7 +15,7 @@ Trên trang tệp của GitHub, dùng nút **Download raw file** hoặc **View r
 
 1. Đặt file `.exe` ở một thư mục cố định và nhấp đúp để mở.
 2. Chọn dự án, bấm **Chỉnh sửa**, nhập đường dẫn thật trong Ubuntu; ví dụ `~/projects/xtemplates`.
-3. Chọn bản WSL, hoặc để trống để dùng bản mặc định.
+3. Chọn bản WSL, hoặc để trống để ưu tiên Ubuntu chạy trên WSL 2. Nếu không tìm thấy Ubuntu WSL 2, ứng dụng dùng bản WSL mặc định.
 4. Nhập lệnh như `codex`, `claude`, `npm run dev` hoặc một đoạn Bash nhiều dòng.
 5. Bấm **Lưu dự án → Kiểm tra → Khởi chạy**. Có thể tạo shortcut Desktop cho từng dự án và lệnh.
 

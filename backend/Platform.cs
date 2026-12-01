@@ -229,6 +229,36 @@ namespace AILaunch
             return system;
         }
 
+        // Use Ubuntu on WSL 2 when the project does not name a distribution.
+        // Unknown/localized output falls back to WSL's own default.
+        public static string PreferredUbuntu(string verbose)
+        {
+            string first = "";
+            foreach (string line in (verbose ?? "").Split('\n'))
+            {
+                Match match = Regex.Match(line.TrimEnd('\r'), @"^\s*\*?\s*(.+?)\s{2,}\S+\s+2\s*$");
+                if (!match.Success) continue;
+                string name = match.Groups[1].Value.Trim();
+                if (!Regex.IsMatch(name, @"^Ubuntu(?:[-_][A-Za-z0-9._-]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
+                if (String.Equals(name, "Ubuntu", StringComparison.OrdinalIgnoreCase)) return name;
+                if (first == "") first = name;
+            }
+            return first;
+        }
+
+        private static string ResolveDistro(Project p)
+        {
+            if (!String.IsNullOrEmpty(p.distro)) return p.distro;
+            string wsl = WslExecutable();
+            if (wsl == "") return "";
+            try
+            {
+                ProcessOutput output = HiddenOutput(wsl, new string[] { "--list", "--verbose" }, 5000);
+                return output.exitCode == 0 ? PreferredUbuntu(output.stdout) : "";
+            }
+            catch (Exception) { return ""; }
+        }
+
         public static string ShellQuote(string value)
         {
             return "'" + (value ?? "").Replace("'", "'\"'\"'") + "'";
@@ -287,7 +317,8 @@ namespace AILaunch
         private static string[] WslArguments(Project p, string script)
         {
             List<string> args = new List<string>();
-            if (!String.IsNullOrEmpty(p.distro)) { args.Add("--distribution"); args.Add(p.distro); }
+            string distro = ResolveDistro(p);
+            if (!String.IsNullOrEmpty(distro)) { args.Add("--distribution"); args.Add(distro); }
             args.Add("--exec"); args.Add("bash"); args.Add("-lic"); args.Add(EncodedBashBootstrap(script));
             return args.ToArray();
         }
@@ -295,7 +326,8 @@ namespace AILaunch
         public static string PreviewCommand(Project p, LaunchCommand c, Settings settings)
         {
             string result = "wsl.exe";
-            if (!String.IsNullOrEmpty(p.distro)) result += " --distribution " + PowershellQuote(p.distro);
+            string distro = ResolveDistro(p);
+            if (!String.IsNullOrEmpty(distro)) result += " --distribution " + PowershellQuote(distro);
             string path = ShellQuote(p.path);
             if (p.path == "~") path = "\"$HOME\"";
             else if (p.path.StartsWith("~/", StringComparison.Ordinal)) path = "\"$HOME\"/" + ShellQuote(p.path.Substring(2));

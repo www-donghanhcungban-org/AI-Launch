@@ -159,7 +159,7 @@
     }
     grid.innerHTML = projects.map(project => {
       const command = selectedCommand(project);
-      const distro = project.distro || 'WSL mặc định';
+      const distro = project.distro || 'Tự động · Ưu tiên Ubuntu / WSL 2';
       return `<article class="project-card${project.id === state.selectedId ? ' selected' : ''}" data-project-id="${esc(project.id)}" tabindex="0" aria-label="${esc(project.name)}. Nhấn Enter để khởi chạy, hoặc chọn để xem lệnh." style="--card-accent:${safeColor(project.color)}">
         <div class="card-top"><span class="project-icon">${svg(iconFor(project))}</span><div class="card-top-actions"><button class="icon-button card-favorite${project.favorite ? ' is-favorite' : ''}" data-action="favorite" title="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}" aria-label="${project.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'} ${esc(project.name)}" aria-pressed="${!!project.favorite}">${svg('star')}</button><button class="icon-button card-menu-toggle" data-action="menu" title="Tùy chọn dự án" aria-label="Tùy chọn ${esc(project.name)}" aria-expanded="false">${svg('more')}</button></div></div>
         <h3 title="${esc(project.name)}">${esc(project.name)}</h3><p class="card-description" title="${esc(project.description || 'Một điểm bắt đầu mới.')} ">${esc(project.description || 'Một điểm bắt đầu mới.')}</p><div class="card-path" title="${esc(project.path)}">${svg('folder')}<span>${esc(project.path)}</span></div>
@@ -173,7 +173,7 @@
     const command = selectedCommand(project);
     $('#preview-section').hidden = !project;
     if (!project) return;
-    $('#terminal-title').textContent = `${project.distro || 'WSL mặc định'} — ${state.config.settings?.terminal === 'console' ? 'Console' : 'Windows Terminal'}`;
+    $('#terminal-title').textContent = `${project.distro || 'Tự động · Ưu tiên Ubuntu / WSL 2'} — ${state.config.settings?.terminal === 'console' ? 'Console' : 'Windows Terminal'}`;
     $('#preview-name').textContent = project.name;
     $('#preview-command-label').textContent = command?.label || 'Terminal';
     $('#preview-path').textContent = project.path;
@@ -193,7 +193,7 @@
       commandSelect.append(option);
     });
     $('#launch-selected').disabled = !command || state.busy;
-    $('#selected-path-meta span:last-child').textContent = project.distro ? `${project.distro} · Cấu hình do bạn kiểm soát` : 'WSL mặc định · Cấu hình do bạn kiểm soát';
+    $('#selected-path-meta span:last-child').textContent = project.distro ? `${project.distro} · Cấu hình do bạn kiểm soát` : 'Tự động · Ưu tiên Ubuntu / WSL 2';
   }
 
   function distros() {
