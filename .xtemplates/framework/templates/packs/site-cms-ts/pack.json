@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "site-cms-ts",
+  "title": "Site giới thiệu + tin tức — Astro tĩnh + Decap CMS (git, OAuth GitHub tự host)",
+  "owner": "chủ dự án",
+  "support_until": "2027-03-02",
+  "compat": {
+    "node": ">=24.11.0 <25",
+    "pnpm": "12.16.1",
+    "os": ["linux"],
+    "hosts": ["claude-code"],
+    "git_host": "github"
+  },
+  "profiles": ["static-site", "web-app"],
+  "controls": [
+    "UX-VISUAL-001",
+    "UX-VISUAL-003",
+    "FE-RENDER-010",
+    "FE-RENDER-019",
+    "FE-RENDER-020",
+    "SEC-WEB-007",
+    "BE-AUTH-013"
+  ],
+  "prototype": {
+    "supported": false,
+    "reason": "Site Astro dựng tĩnh (output: \"static\"), không CSDL, không API nghiệp vụ để giả lập: `pnpm dev` đã cho xem đúng site. Tin tức là tệp Markdown trong git qua Decap CMS; đăng nhập quản trị cần proxy OAuth GitHub tự host (`pnpm auth`) với OAUTH_CLIENT_SECRET thật, nên không giả lập trong prototype."
+  },
+  "xt_yaml": {
+    "dev": "pnpm dev",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "test": "pnpm test",
+    "build": "pnpm build",
+    "format": "pnpm format",
+    "format_file": "pnpm exec biome format --write {}",
+    "install": "pnpm install --frozen-lockfile",
+    "setup": "pnpm install --frozen-lockfile"
+  }
+}

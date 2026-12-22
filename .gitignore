@@ -16,3 +16,7 @@ session.json
 config.json
 config.backup.json
 browser-profile/
+
+# Công cụ quy trình: trạng thái autopilot cục bộ, settings cá nhân
+.autopilot/
+.claude/settings.local.json
