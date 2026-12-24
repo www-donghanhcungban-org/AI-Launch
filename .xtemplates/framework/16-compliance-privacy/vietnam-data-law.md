@@ -3,7 +3,7 @@ title: Pháp luật dữ liệu Việt Nam: PDPL 2025, NĐ 356/2025, Luật ANM 
 kind: module
 prefix: CMP-VN
 applies_to: [all]
-updated: 2026-11-04
+updated: 2026-12-23
 ---
 
 # Pháp luật dữ liệu Việt Nam: PDPL 2025, NĐ 356/2025, Luật ANM 2025, Luật Dữ liệu, lưu trữ trong nước
@@ -17,8 +17,8 @@ updated: 2026-11-04
 ## Nguyên tắc
 
 1. **Luật mới thắng luật cũ:** từ 01/01/2026 Luật 91/2025/QH15 + NĐ 356/2025/NĐ-CP thay NĐ 13/2023; từ 01/07/2026
-   Luật An ninh mạng 116/2025/QH15 thay cả Luật ANM 2018 và Luật ATTT mạng 2015; NĐ 333/2026 thay NĐ 53/2022.
-   Tài liệu/code còn trích NĐ 13 hay NĐ 53 là lỗi thời.
+   Luật An ninh mạng 116/2025/QH15 thay cả Luật ANM 2018 và Luật ATTT mạng 2015; áp dụng NĐ 333/2026. NĐ 53/2022
+   quy định chi tiết luật cũ, việc NĐ 333 thay hẳn nó là (chưa xác minh), xem mục Nguồn. Tài liệu/code trích NĐ 13 là lỗi thời.
 2. **Đồng ý phải chứng minh được:** rõ ràng, tự nguyện, theo từng mục đích, in/sao chép được, im lặng không phải
    đồng ý (Luật 91/2025 Đ.9; NĐ 330/2026 phạt 50–70 triệu khi coi im lặng là đồng ý).
 3. **Có hồ sơ trước khi xử lý rủi ro:** hồ sơ đánh giá tác động xử lý (ĐGTĐ) và hồ sơ chuyển dữ liệu ra nước ngoài
@@ -80,13 +80,13 @@ updated: 2026-11-04
 - [ ] `CMP-VN-019` **SHOULD** Tuyển dụng/nhân sự: chỉ thu thông tin phục vụ tuyển dụng; xoá dữ liệu ứng viên không trúng tuyển trừ khi có thoả thuận khác. → Kiểm: retention ứng viên trong data map; job xoá chạy. · Nguồn: Luật 91/2025/QH15 Đ.25
 - [ ] `CMP-VN-020` **SHOULD** Dữ liệu vị trí/sinh trắc: có tuỳ chọn bật/tắt theo dõi vị trí trong app; không theo dõi qua RFID/beacon khi chưa đồng ý. → Kiểm: test quyền hệ điều hành + cờ trong app; không gửi toạ độ khi tắt. · Nguồn: Luật 91/2025/QH15 Đ.31
 - [ ] `CMP-VN-021` **SHOULD** Khi có bộ xử lý tự động/AI trên dữ liệu cá nhân: thông báo cho chủ thể, giải thích ảnh hưởng, cho phép từ chối; phân loại mức rủi ro. → Kiểm: UI có thông báo + tuỳ chọn; xem [`ai-regulation.md`](ai-regulation.md). · Nguồn: Luật 91/2025/QH15 Đ.30
-- [ ] `CMP-VN-022` **SHOULD** Hồ sơ đã nộp theo NĐ 13/2023 được giữ nhưng lần cập nhật sau 01/01/2026 theo mẫu mới; đồng ý đã lấy hợp lệ không cần lấy lại. → Kiểm: `docs/privacy/DGTD/` ghi rõ hồ sơ gốc và lịch cập nhật theo mẫu NĐ 356. · Nguồn: Luật 91/2025/QH15 Đ.39
+- [ ] `CMP-VN-022` **SHOULD** Hồ sơ đã nộp theo NĐ 13/2023 được giữ nhưng lần cập nhật sau 01/01/2026 theo mẫu mới; đồng ý đã lấy hợp lệ không cần lấy lại. → Kiểm: `docs/privacy/DGTD/` ghi rõ hồ sơ gốc và lịch cập nhật theo mẫu NĐ 356/2025. · Nguồn: Luật 91/2025/QH15 Đ.39
 - [ ] `CMP-VN-023` **MAY** Dùng dịch vụ dấu thời gian/chứng thực hợp đồng điện tử của tổ chức cung cấp dịch vụ tin cậy để chứng minh thời điểm đồng ý/giao kết. → Kiểm: bản ghi có dấu thời gian từ nhà cung cấp được cấp phép. · Nguồn: Luật GDĐT 20/2023/QH15 Đ.28–33; NĐ 23/2025/NĐ-CP
 - [ ] `CMP-VN-024` **MAY** Theo dõi văn bản mới bằng danh sách nguồn (vanban.chinhphu.vn, Công báo) và rà soát hàng quý; ghi ngày rà vào `docs/privacy/README.md`. → Kiểm: ngày rà gần nhất ≤ 90 ngày. · Nguồn: thực hành nội bộ
 
 ## Bẫy thường gặp
 
-- **Trích NĐ 13/2023 hoặc NĐ 53/2022 trong chính sách mới:** cả hai đã bị thay (01/01/2026 và 19/08/2026). Cách tránh: bảng văn bản ở trên là nguồn duy nhất; grep repo tìm "13/2023".
+- **Trích NĐ 13/2023 hoặc NĐ 53/2022 trong chính sách mới:** NĐ 13 đã bị thay từ 01/01/2026; NĐ 53 hướng dẫn luật đã hết hiệu lực từ 01/07/2026, việc NĐ 333/2026 thay hẳn nó là (chưa xác minh). Cách tránh: bảng văn bản ở trên là nguồn duy nhất; grep repo tìm "13/2023".
 - **"Dùng AWS Singapore là bình thường"** mà không có hồ sơ chuyển dữ liệu: phạt tới 5% doanh thu. Cách tránh: data map có `region`; mọi region ngoài VN phải có trong hồ sơ.
 - **Gọi LLM API nước ngoài với dữ liệu khách hàng** = chuyển dữ liệu xuyên biên giới. Cách tránh: redact + đưa nhà cung cấp vào hồ sơ.
 - **Một ô "tôi đồng ý với điều khoản" cho mọi mục đích** (tiếp thị, chia sẻ đối tác, phân tích): không phải đồng ý theo mục đích. Cách tránh: từng mục đích một ô, mặc định chưa chọn.
@@ -114,6 +114,7 @@ updated: 2026-11-04
 - Nghị định 330/2026/NĐ-CP (19/08/2026, hiệu lực 19/08/2026) xử phạt an ninh mạng và BVDLCN: <https://luatvietan.vn/nghi-dinh-330-2026-nd-cp.html> — xác minh 2026-10-13 qua nguồn thứ cấp (chưa đối chiếu Công báo).
 - Luật An ninh mạng số 116/2025/QH15 (10/12/2025, hiệu lực 01/07/2026; Đ.44 thay Luật 24/2018/QH14 và Luật 86/2015/QH13): <https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Luat-An-ninh-mang-2025-so-116-2025-QH15-666020.aspx> — xác minh 2026-10-13; Đ.8/16/26/44/45 đối chiếu <https://hethongphapluat.com/luat-an-ninh-mang-2025/dieu-44>.
 - Nghị định 333/2026/NĐ-CP (19/08/2026, hiệu lực 19/08/2026) quy định chi tiết Luật An ninh mạng — Công báo số 499 ngày 04/09/2026: <https://congbaocdn.chinhphu.vn/180507251028987904/2026/9/4/470335-1787890927_v1_1788486330_signed.pdf> — xác minh 2026-10-13 (đọc toàn văn PDF).
+- **(chưa xác minh)** việc NĐ 333/2026 thay NĐ 53/2022: tra 2026-12-23, CSDL quốc gia vẫn ghi NĐ 53/2022 "còn hiệu lực" và toàn văn NĐ 333 chỉ nhắc NĐ 53/2022 ở điều khoản chuyển tiếp (Đ.31), không thấy câu bãi bỏ: <https://vbpl.vn/van-ban/chi-tiet/180306>, <https://vbpl.vn/van-ban/chi-tiet/05c85440-c526-11f1-bca7-ed1ef8223cce>. Luật 24/2018 mà NĐ 53 quy định chi tiết đã hết hiệu lực (Luật ANM 116/2025 Đ.44) — hỏi pháp chế trước khi dựa vào NĐ 53.
 - Luật Dữ liệu số 60/2024/QH15 (30/11/2024, hiệu lực 01/07/2025): <https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Luat-Du-lieu-2024-so-60-2024-QH15-621343.aspx>; Nghị định 165/2025/NĐ-CP (30/06/2025, hiệu lực 01/07/2025): <https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Nghi-dinh-165-2025-ND-CP-huong-dan-Luat-Du-lieu-663547.aspx> — xác minh 2026-10-13.
 - Luật Giao dịch điện tử số 20/2023/QH15 (22/06/2023, hiệu lực 01/07/2024): <https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Luat-Giao-dich-dien-tu-2023-20-2023-QH15-513347.aspx>; Nghị định 23/2025/NĐ-CP (21/02/2025, hiệu lực 10/04/2025): <https://thuvienphapluat.vn/van-ban/thue-phi-le-phi/decree-23-2025-nd-cp-digital-signatures-and-trust-services-649650.aspx> — xác minh 2026-10-13.
 - Nghị định 147/2024/NĐ-CP (09/11/2024, hiệu lực 25/12/2024): <https://luatvietnam.vn/tin-van-ban-moi/tu-25-12-2024-tai-khoan-mang-xa-hoi-da-xac-thuc-bang-so-dien-thoai-moi-duoc-dang-bai-186-99855-article.html> — xác minh 2026-10-13 (nguồn thứ cấp).

@@ -1,0 +1,27 @@
+{
+  "laws": [
+    {"law": "123/2020/NĐ-CP", "replaced_by": ["254/2026/NĐ-CP"], "from": "2026-07-01", "source": "https://vanban.chinhphu.vn/?pageid=27160&docid=218689", "checked": "2026-12-23"},
+    {"law": "70/2025/NĐ-CP", "replaced_by": ["254/2026/NĐ-CP"], "from": "2026-07-01", "source": "https://vanban.chinhphu.vn/?pageid=27160&docid=218689", "checked": "2026-12-23"},
+    {"law": "32/2025/TT-BTC", "replaced_by": ["91/2026/TT-BTC"], "from": "2026-07-01", "source": "https://vanban.chinhphu.vn/?pageid=27160&docid=219006", "checked": "2026-12-23"},
+    {"law": "117/2025/NĐ-CP", "replaced_by": ["252/2026/NĐ-CP"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/707293a0-7e95-11f1-92ba-458411ee268a", "checked": "2026-12-23"},
+    {"law": "13/2023/NĐ-CP", "replaced_by": ["356/2025/NĐ-CP"], "from": "2026-01-01", "source": "https://vbpl.vn/van-ban/chi-tiet/187276", "checked": "2026-12-23"},
+    {"law": "24/2018/QH14", "replaced_by": ["116/2025/QH15"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/187039", "checked": "2026-12-23"},
+    {"law": "86/2015/QH13", "replaced_by": ["116/2025/QH15"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/187039", "checked": "2026-12-23"},
+    {"law": "52/2013/NĐ-CP", "replaced_by": ["248/2026/NĐ-CP", "122/2025/QH15"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/914f2b30-7ab5-11f1-9e84-897d9939f4f2", "checked": "2026-12-23"},
+    {"law": "85/2021/NĐ-CP", "replaced_by": ["248/2026/NĐ-CP", "122/2025/QH15"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/914f2b30-7ab5-11f1-9e84-897d9939f4f2", "checked": "2026-12-23"},
+    {"law": "101/2012/NĐ-CP", "replaced_by": ["52/2024/NĐ-CP"], "from": "2024-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/167087", "checked": "2026-12-23"},
+    {"law": "09/2023/TT-NHNN", "replaced_by": ["27/2025/TT-NHNN"], "from": "2025-11-01", "source": "https://vbpl.vn/van-ban/chi-tiet/182189", "checked": "2026-12-23"},
+    {"law": "27/2021/TT-BYT", "replaced_by": ["26/2025/TT-BYT"], "from": "2025-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/179735", "checked": "2026-12-23"},
+    {"law": "04/2022/TT-BYT", "replaced_by": ["26/2025/TT-BYT"], "from": "2025-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/179735", "checked": "2026-12-23"},
+    {"law": "46/2018/TT-BYT", "replaced_by": ["13/2025/TT-BYT"], "from": "2025-07-21", "source": "https://vbpl.vn/van-ban/chi-tiet/178219", "checked": "2026-12-23"},
+    {"law": "104/2016/QH13", "replaced_by": ["01/2026/QH16"], "from": "2026-09-01", "source": "https://vbpl.vn/van-ban/chi-tiet/9ce75160-77b4-11f1-92f7-dd70cc8501b1", "checked": "2026-12-23"},
+    {"law": "103/2016/QH13", "replaced_by": ["126/2025/QH15"], "from": "2026-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/185899", "checked": "2026-12-23"},
+    {"law": "47/2020/NĐ-CP", "replaced_by": ["278/2025/NĐ-CP"], "from": "2025-10-22", "source": "https://vbpl.vn/van-ban/chi-tiet/183655", "checked": "2026-12-23"},
+    {"law": "43/2011/NĐ-CP", "replaced_by": ["42/2022/NĐ-CP"], "from": "2022-08-15", "source": "https://vbpl.vn/van-ban/chi-tiet/155422", "checked": "2026-12-23"},
+    {"law": "61/2018/NĐ-CP", "replaced_by": ["118/2025/NĐ-CP"], "from": "2025-07-01", "source": "https://vbpl.vn/van-ban/chi-tiet/149237", "checked": "2026-12-23"},
+    {"law": "59/2018/NĐ-CP", "replaced_by": ["167/2025/NĐ-CP"], "from": "2025-08-15", "source": "https://vbpl.vn/van-ban/chi-tiet/179383", "checked": "2026-12-23"},
+    {"law": "21/2023/TT-BTTTT", "replaced_by": ["60/2026/TT-BKHCN"], "from": "2026-12-01", "source": "https://vbpl.vn/van-ban/chi-tiet/e46a9120-d72f-11f1-a785-69b9beda7fea", "checked": "2026-12-23"},
+    {"law": "98/2020/NĐ-CP", "replaced_by": ["444/2026/NĐ-CP"], "from": "2027-02-01", "source": "https://vbpl.vn/van-ban/chi-tiet/98a012f0-fdc8-11f1-9753-7dfdf3bd7363", "checked": "2026-12-23"},
+    {"law": "24/2025/NĐ-CP", "replaced_by": ["444/2026/NĐ-CP"], "from": "2027-02-01", "source": "https://vbpl.vn/van-ban/chi-tiet/98a012f0-fdc8-11f1-9753-7dfdf3bd7363", "checked": "2026-12-23"}
+  ]
+}

@@ -511,9 +511,10 @@ const findReflow = (path, limit) => {
       if (visible(el) && !isViewportScroller(el, s)) addUnknown(el, 'scroll');
       continue;
     }
-    const readTextAndMedia = s.textOverflow !== 'ellipsis' && visible(el);
+    // Khung `visibility: hidden` vẫn có thể chứa con `visible`: xét theo từng nút chữ bên dưới, không theo khung.
+    const readTextAndMedia = s.textOverflow !== 'ellipsis';
     const edges = clippingEdges(el, s);
-    if (!edges && readTextAndMedia) {
+    if (!edges && readTextAndMedia && visible(el)) {
       addUnknown(el, 'hidden');
       continue;
     }
@@ -525,7 +526,7 @@ const findReflow = (path, limit) => {
       if (kind === 'cut' || (kind && !readTextAndMedia)) break;
       const isElement = node.nodeType === Node.ELEMENT_NODE;
       if (isElement && !kind && lookForPseudo) kind = pseudoKind(node);
-      if (!readTextAndMedia) continue;
+      if (!readTextAndMedia || !edges) continue;
       const isMedia = isElement && MEDIA.includes(node.localName);
       if (isElement && !isMedia) continue;
       if (!isMedia && !node.textContent.trim()) continue;

@@ -3,7 +3,7 @@ title: Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằ
 kind: module
 prefix: LOOP-DESIGN
 applies_to: [all]
-updated: 2026-12-07
+updated: 2026-12-23
 ---
 
 # Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằng chứng
@@ -116,7 +116,7 @@ và `--max-budget-usd` (cùng `--permission-mode` và `--settings .claude/settin
 | `xt.py loop stats` | `xt.py loop stats --json` | Báo cáo cuối phiên, bàn giao | `first_pass_rate`, `needs_3_plus` ghi vào báo cáo (`LOOP-DESIGN-024`) |
 | `xt.py loop verify` | `xt.py loop verify --all` (không `--all`: chỉ Gate có đầu vào đổi — giữa vòng) | Khi mọi task đã xanh, trước khi dừng (`LOOP-DESIGN-022`) | mọi Gate và lệnh `— Kiểm:` của blueprint exit 0 trên cây hiện tại; `verified.json` khớp dấu vân tay cây và `mode: "all"` (D-084) |
 | Cổng bằng chứng mức task | qua `.claude/hooks/task-completed.sh` | TaskCompleted hook, chỉ khi vòng đang bật | exit 2 (task không được đánh dấu xong) khi `T-NNN` trong subject chưa có evidence xanh đúng Gate (AUTO-02, D-068); lỗi hook → cho qua |
-| Cổng báo cáo subagent | qua `.claude/hooks/subagent-stop.sh` (+ `subagent-handback.sh`) | SubagentStop hook (+ PostToolUse `SubagentHandback`) | `decision: block` một lần khi báo cáo `executor`/`executor-deep` thiếu lệnh + exit code (AUTO-02); ở Auto báo cáo là `tool_input.message` của `SubagentHandback` do `subagent-handback.sh` lưu, bản lưu của lần chạy trước cùng `agent_id` (transcript có lời gọi tool sau lời gọi `SubagentHandback` mang `tool_use_id` của bản lưu) bị bỏ; chỉ khớp mẫu chữ — giới hạn ở [`harness-files.md`](harness-files.md#giới-hạn-đã-biết-của-guard-và-hook) |
+| Cổng báo cáo subagent | qua `.claude/hooks/subagent-stop.sh` (+ `subagent-handback.sh`; `subagent-start.sh` nạp luật khi subagent bắt đầu) | SubagentStop hook (+ PostToolUse `SubagentHandback`, SubagentStart) | `decision: block` một lần khi báo cáo `executor`/`executor-deep` thiếu lệnh + exit code (AUTO-02); ở Auto báo cáo là `tool_input.message` của `SubagentHandback` do `subagent-handback.sh` lưu, bản lưu của lần chạy trước cùng `agent_id` (transcript có lời gọi tool sau lời gọi `SubagentHandback` mang `tool_use_id` của bản lưu) bị bỏ; chỉ khớp mẫu chữ — giới hạn ở [`harness-files.md`](harness-files.md#giới-hạn-đã-biết-của-guard-và-hook) |
 | `xt.py blueprint-status` | `xt.py blueprint-status BLUEPRINT.md --strict --run` | Cổng phát hành G7 (dự án tự thêm vào CI khi phát hành) | 0 MUST mở, 0 lệnh `— Kiểm:` đỏ (`LOOP-DESIGN-023`), 0 miễn trừ không hợp lệ (MUST `Miễn` cần `Duyệt:` — `LOOP-STOP-024`) |
 | Headless | `claude -p ... --permission-mode dontAsk --settings .claude/settings.json --max-turns N --max-budget-usd X --output-format json` (`auto` thay `dontAsk` khi cần phân loại thay allowlist; chi tiết: [`self-healing-ci.md`](self-healing-ci.md)) | CI/Routine | dừng cứng theo trần |
 | Test hook | `python3 -m unittest discover -s tests` | pre-commit, CI | Mọi test loop/hook xanh |

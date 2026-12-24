@@ -6,6 +6,9 @@ sống, 2 khi không có chỗ đột biến hoặc bộ test đỏ/treo lúc ch
 `measure` chạy SONG SONG với contract đó (không thay): mỗi mutant một tiến trình con `python3 xt_mutate.py <spec JSON>`,
 kết quả tách `killed`/`survived`/`timeout`/`error` (lỗi bộ chạy: mutant hay module test không nạp được, không có test nào
 chạy, tiến trình con chết với mã lạ). Điểm = killed / (killed + survived); `legacy` ghi lại cách contract cũ tính.
+`mutate-guard --changed-since REF` (chỉ chỗ nằm trên dòng đổi của các tệp trọng yếu, `CRITICAL`) và `--sample N` (lấy mẫu
+có hạt giống trên cả guard, kể cả mức module) dùng cùng tiến trình con của `measure` (T-5822): chỉ báo cáo (exit 0; `--strict`
+mới exit 1), có trần `--budget` giây và nói còn bao nhiêu đột biến chưa xét.
 Kết quả và đề xuất: `docs/ops/MUTATION-POLICY-PILOT.md`. Module không import xt (nhận `core` khi đăng ký lệnh).
 """
 
@@ -17,13 +20,16 @@ import concurrent.futures
 import io
 import json
 import os
+import random
+import re
 import subprocess
 import sys
+import time
 import types
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 Word = str | bool  # hằng được thay: chữ quyết định hoặc bool
 # --- mutate-guard (T-3655, AUD-TEST-051): coverage 100 % chưa chứng minh test bắt được đổi CHÍNH SÁCH của guard ---------
@@ -54,6 +60,21 @@ POLICY_SWAPS: Final[Mapping[Word, Word]] = {
     True: False,
     False: True,
 }
+SWAPS: Final[Mapping[str, Mapping[Word, Word]]] = {"guard": GUARD_SWAPS, "policy": POLICY_SWAPS}
+EVERYWHERE = "*"  # tên hàm: đột biến cả tệp, gồm mức module
+# Tệp trọng yếu của lượt theo dòng đổi: (bảng thay, bộ test). Thêm tệp thì thêm cả `paths` của mutation.yml.
+CRITICAL: Final[Mapping[str, tuple[str, tuple[str, ...]]]] = {
+    ".claude/hooks/guard.py": ("guard", MUTATE_TESTS),
+    "scripts/xt_merge_actor.py": (
+        "policy",
+        ("tests.test_policy_types", "tests.test_policy_properties", "tests.test_merge_actor"),
+    ),
+    "scripts/xt_policy_types.py": ("policy", ("tests.test_policy_types", "tests.test_policy_properties")),
+    "scripts/xt_review_claim.py": ("policy", ("tests.test_review_claim",)),
+    "scripts/xt_review_ceiling.py": ("policy", ("tests.test_review_ceiling_strict", "tests.test_xt_tiers")),
+}
+SCOPED_BUDGET = 900.0  # giây, trần mặc định của lượt theo dòng đổi và lấy mẫu
+HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 OUTCOMES: Final = ("killed", "survived", "timeout", "error")
 SURVIVED, KILLED, RUNNER_ERROR = 0, 1, 3  # mã thoát của tiến trình con `main`
 
@@ -69,11 +90,14 @@ class GuardMutator(ast.NodeTransformer):
     tự nên số khớp nhau."""
 
     def __init__(self, funcs: Sequence[str], target: int = -1, swaps: Mapping[Word, Word] = GUARD_SWAPS) -> None:
-        self.funcs, self.target, self.depth, self.swaps = set(funcs), target, 0, swaps
+        self.funcs, self.target, self.depth, self.swaps = set(funcs), target, int(EVERYWHERE in funcs), swaps
         self.sites: list[str] = []
+        self.spans: list[range] = []  # dòng của từng chỗ, cùng thứ tự `sites`
 
     def _site(self, node: ast.AST, desc: str, make: Callable[[], ast.AST]) -> ast.AST:
         self.sites.append(f"dòng {getattr(node, 'lineno', 0)}: {desc}")
+        first = getattr(node, "lineno", 0)
+        self.spans.append(range(first, (getattr(node, "end_lineno", None) or first) + 1))
         return ast.copy_location(make(), node) if len(self.sites) - 1 == self.target else node
 
     def _swap(self, value: object) -> Word | None:
@@ -158,6 +182,8 @@ def cmd_mutate_guard(core: ModuleType, args: argparse.Namespace) -> int:
     funcs, tests = [f for f in args.functions.split(",") if f], [t for t in args.tests.split(",") if t]
     if args.run_one is not None:
         return _mutant_run(guard.resolve(), funcs, args.run_one, tests, base)
+    if args.changed_since is not None or args.sample is not None:
+        return _cmd_scoped(base, guard, tests, args)
     counter = GuardMutator(funcs)
     counter.visit(ast.parse(guard.read_text(encoding="utf-8"), str(guard)))
     sites = counter.sites
@@ -194,6 +220,12 @@ def add_parsers(sub: Any, core: ModuleType) -> None:
     pmg.add_argument("--timeout", type=float, default=300, help="giây tối đa mỗi mutant (quá = bị giết)")
     pmg.add_argument("--list", action="store_true", help="chỉ liệt kê chỗ đột biến")
     pmg.add_argument("--json", action="store_true", help="in JSON {guard, mutants, survived, outcomes}")
+    scope = pmg.add_mutually_exclusive_group()
+    scope.add_argument("--changed-since", metavar="REF", help="chỉ dòng đổi so với REF trong các tệp trọng yếu")
+    scope.add_argument("--sample", type=int, metavar="N", help="lấy mẫu N chỗ trên cả guard")
+    pmg.add_argument("--seed", type=int, help="hạt giống của --sample (mặc định: theo giờ, luôn in ra)")
+    pmg.add_argument("--budget", type=float, default=SCOPED_BUDGET, help="trần giây của --changed-since/--sample")
+    pmg.add_argument("--strict", action="store_true", help="--changed-since/--sample: exit 1 khi còn mutant sống")
     pmg.add_argument("--run-one", type=int, help=argparse.SUPPRESS)  # tiến trình con: một mutant (−1 = gốc)
     pmg.set_defaults(fn=lambda a: cmd_mutate_guard(core, a))
 
@@ -201,7 +233,9 @@ def add_parsers(sub: Any, core: ModuleType) -> None:
 # --- đo song song (T-5410) ------------------------------------------------------------------------------------------------
 
 
-def run_one(target: Path, funcs: Sequence[str], index: int, tests: Sequence[str], root: Path) -> int:
+def run_one(
+    target: Path, funcs: Sequence[str], index: int, tests: Sequence[str], root: Path, swaps: str = "policy"
+) -> int:
     """MỘT mutant (−1 = gốc) của bộ đo trong tiến trình này: `SURVIVED` khi test xanh, `KILLED` khi đỏ, `RUNNER_ERROR`
     khi mutant hay module test không nạp được hoặc không test nào chạy (không kết luận được về mutant)."""
     import unittest  # chỉ tiến trình con cần
@@ -209,9 +243,9 @@ def run_one(target: Path, funcs: Sequence[str], index: int, tests: Sequence[str]
     sys.path[:0] = [str(root), str(target.parent)]
     loader = unittest.TestLoader()
     try:
-        _install_mutant(target, GuardMutator(funcs, index, POLICY_SWAPS))
+        _install_mutant(target, GuardMutator(funcs, index, SWAPS[swaps]))
         suite = loader.loadTestsFromNames(list(tests))
-    except Exception:  # module test văng lỗi lúc import (không phải ImportError — loader không bọc)
+    except BaseException:  # lỗi lúc import; `sys.exit` của mutant mức module không được thành mã 0 = "sống"
         return RUNNER_ERROR
     if loader.errors:
         return RUNNER_ERROR
@@ -222,18 +256,27 @@ def run_one(target: Path, funcs: Sequence[str], index: int, tests: Sequence[str]
 
 
 def main(argv: Sequence[str]) -> int:
-    """Tiến trình con của `measure`: `argv[0]` là spec JSON {target, funcs, index, tests, root}; lỗi bất kỳ ở đây (spec
+    """Tiến trình con của `measure`: `argv[0]` là spec JSON {target, funcs, index, tests, root, swaps?}; lỗi bất kỳ ở đây (spec
     hỏng…) là lỗi bộ chạy, không phải mutant bị giết."""
     try:
         spec: dict[str, Any] = json.loads(argv[0])
-        return run_one(Path(spec["target"]), spec["funcs"], spec["index"], spec["tests"], Path(spec["root"]))
+        return run_one(
+            Path(spec["target"]),
+            spec["funcs"],
+            spec["index"],
+            spec["tests"],
+            Path(spec["root"]),
+            spec.get("swaps", "policy"),
+        )
     except Exception:
         return RUNNER_ERROR
 
 
 def _outcome(cmd: list[str], root: Path, timeout: float) -> str:
     try:
-        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+        r = subprocess.run(
+            cmd, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False
+        )
     except subprocess.TimeoutExpired:
         return "timeout"
     return {SURVIVED: "survived", KILLED: "killed"}.get(r.returncode, "error")
@@ -292,6 +335,140 @@ def render(report: Mapping[str, Any]) -> str:
     for kind, label in (("survived", "sống"), ("timeout", "treo"), ("error", "lỗi bộ chạy")):
         lines += [f"  ✗ {label} — {s}" for s in report[kind]]
     return "\n".join(lines)
+
+
+# --- theo dòng đổi và lấy mẫu (T-5822) ---------------------------------------------------------------------------------
+
+
+class Pick(NamedTuple):
+    """Một đột biến được chọn: tệp, bảng thay, bộ test, thứ tự chỗ trong tệp và nhãn để báo."""
+
+    path: Path
+    swaps: str
+    tests: tuple[str, ...]
+    site: int
+    label: str
+
+
+def _sites(path: Path, swaps: str) -> GuardMutator:
+    counter = GuardMutator([EVERYWHERE], swaps=SWAPS[swaps])
+    counter.visit(ast.parse(path.read_text(encoding="utf-8"), str(path)))
+    return counter
+
+
+def _picks(path: Path, label: str, swaps: str, tests: tuple[str, ...], counter: GuardMutator) -> list[Pick]:
+    return [Pick(path, swaps, tests, i, f"{label}: {site}") for i, site in enumerate(counter.sites)]
+
+
+def changed_lines(root: Path, ref: str, rel: str) -> set[int]:
+    """Dòng của `rel` (bản đang có) đổi so với gốc chung với `ref`; hunk chỉ xoá tính hai dòng sát chỗ xoá."""
+    if ref.startswith("-"):
+        raise MutationInputError(f"ref không hợp lệ: {ref}")
+    cmd = ["git", "diff", "--merge-base", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", ref, "--", rel]
+    try:
+        done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, errors="replace", check=False, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise MutationInputError(f"git diff với {ref} quá {exc.timeout:g} s") from exc
+    if done.returncode != 0:
+        raise MutationInputError(f"git diff với {ref} thất bại: {done.stderr.strip()}")
+    lines: set[int] = set()
+    for start, count in HUNK_RE.findall(done.stdout):
+        first, size = int(start), int(count or 1)
+        lines.update(range(first, first + size) if size else (first, first + 1))
+    return lines
+
+
+def _changed_picks(root: Path, ref: str) -> tuple[list[Pick], int]:
+    """(đột biến trên dòng đổi, tổng số chỗ của các tệp có đổi)."""
+    picks: list[Pick] = []
+    total = 0
+    for rel, (swaps, tests) in CRITICAL.items():
+        lines = changed_lines(root, ref, rel)
+        if not lines or not (root / rel).is_file():
+            continue
+        counter = _sites(root / rel, swaps)
+        total += len(counter.sites)
+        every = _picks(root / rel, rel, swaps, tests, counter)
+        picks += [p for p, span in zip(every, counter.spans) if not lines.isdisjoint(span)]
+    return picks, total
+
+
+def _sample_picks(guard: Path, tests: tuple[str, ...], size: int, seed: int) -> tuple[list[Pick], int]:
+    if size < 1:
+        raise MutationInputError("--sample phải từ 1")
+    every = _picks(guard, guard.name, "guard", tests, _sites(guard, "guard"))
+    if not every:
+        raise MutationInputError(f"không có chỗ đột biến trong {guard}")
+    return random.Random(seed).sample(every, min(size, len(every))), len(every)
+
+
+def examine(picks: Sequence[Pick], root: Path, timeout: float, jobs: int, deadline: float) -> list[str | None]:
+    """Kết quả từng đột biến; None = chưa xét vì hết giờ (kể cả lượt bị trần thời gian cắt: không tính là bị giết).
+    Mỗi tệp chạy bộ test khi CHƯA đột biến trước; không xanh → `MutationInputError`."""
+
+    def run(job: tuple[Pick, int]) -> str | None:
+        pick, index = job
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        spec = {"target": str(pick.path), "funcs": [EVERYWHERE], "index": index, "tests": list(pick.tests)}
+        spec |= {"root": str(root), "swaps": pick.swaps}
+        head = [sys.executable, str(Path(__file__).resolve())]
+        outcome = _outcome([*head, json.dumps(spec)], root, min(timeout, left))
+        return None if outcome == "timeout" and left < timeout else outcome
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        bases = list({(p.path, p.tests): p for p in picks}.values())
+        for pick, baseline in zip(bases, pool.map(run, [(p, -1) for p in bases])):
+            if baseline not in ("survived", None):
+                raise MutationInputError(f"bộ test của {pick.path.name} không xanh khi chưa đột biến: {baseline}")
+        return list(pool.map(run, [(p, p.site) for p in picks]))
+
+
+def render_scoped(report: Mapping[str, Any]) -> str:
+    lines = [
+        f"mutate-guard ({report['scope']}): {report['mutants']} đột biến · đã xét {report['mutants'] - report['unvisited']}"
+        f" · giết {report['killed']} · sống {len(report['survived'])} · treo {len(report['timeout'])}"
+        f" · lỗi bộ chạy {len(report['error'])} (tệp có {report['sites']} chỗ)"
+    ]
+    for kind, label in (("survived", "sống"), ("timeout", "treo"), ("error", "lỗi bộ chạy")):
+        lines += [f"  ✗ {label} — {s}" for s in report[kind]]
+    if report["unvisited"]:
+        lines.append(f"⏱ hết giờ ({report['budget']:g} s): còn {report['unvisited']} đột biến chưa xét")
+    return "\n".join(lines)
+
+
+def _cmd_scoped(root: Path, guard: Path, tests: Sequence[str], args: argparse.Namespace) -> int:
+    """Lượt theo dòng đổi hoặc lấy mẫu: chỉ báo cáo; 2 khi đầu vào sai hay bộ test đỏ sẵn."""
+    deadline = time.monotonic() + args.budget
+    seed = None
+    try:
+        if args.sample is None:
+            scope = f"dòng đổi so với {args.changed_since}"
+            picks, total = _changed_picks(root, args.changed_since)
+        else:
+            seed = int(time.time()) if args.seed is None else args.seed
+            scope = f"mẫu {args.sample}, hạt giống {seed}"
+            print(f"mutate-guard: {scope}", flush=True)  # còn trong log kể cả khi job bị cắt
+            picks, total = _sample_picks(guard.resolve(), tuple(tests), args.sample, seed)
+        outcomes = examine(picks, root, args.timeout, args.jobs or os.cpu_count() or 2, deadline)
+    except MutationInputError as exc:
+        print(f"mutate-guard: {exc}", file=sys.stderr)
+        return 2
+    by = {kind: [p.label for p, o in zip(picks, outcomes) if o == kind] for kind in OUTCOMES}
+    report = {
+        "scope": scope,
+        "seed": seed,
+        "budget": args.budget,
+        "sites": total,
+        "mutants": len(picks),
+        "selected": [p.label for p in picks],
+        "unvisited": outcomes.count(None),
+        **by,
+        "killed": len(by["killed"]),
+    }
+    print(json.dumps(report, ensure_ascii=False) if args.json else render_scoped(report))
+    return 1 if args.strict and by["survived"] else 0
 
 
 if __name__ == "__main__":

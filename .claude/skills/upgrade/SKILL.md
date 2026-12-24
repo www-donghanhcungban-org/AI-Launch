@@ -32,5 +32,14 @@ toolchain, `020` major tự làm khi L3), `<FW>/12-security/supply-chain.md`. Ph
    trọn PR major có reviewer năng lực cao hơn duyệt ở head; runtime, engine CSDL, thư viện auth/mật mã vẫn theo `BASE-DEP-012`.
 10. Bản cần mà chỉ có pre-release: không dùng, trừ khi ADR nêu lý do và ngày bỏ (`BASE-DEP-019`).
 
+## Sau khi nâng khung: blueprint cũ
+Nâng khung X-Templates không tự sửa `BLUEPRINT.md`. `install.py` (khi nâng), `doctor` và `release-check` cảnh báo một dòng khi
+tệp lệch khung đang cài: ID mục thêm, bớt, đổi chữ, đổi mức, kèm lệnh sửa. Cảnh báo không làm cổng đỏ.
+
+- Chạy đúng lệnh được in ra, ở gốc dự án (`compose --refresh --out …`). Lệnh giữ cấu hình cũ và trạng thái từng mục; sắp mất
+  trạng thái thì dừng, nêu ID và cách xử lý — đừng thêm `--accept-drop` khi chưa đọc danh sách.
+- Mục đổi chữ yêu cầu về `[ ]`: làm và kiểm lại theo chữ mới.
+- "Không so được": sửa lỗi được nêu (frontmatter, backlog, cặp tệp lệch) rồi chạy lại `doctor`; không coi là đã khớp.
+
 ## Báo cáo
 Bảng kiểm kê · nhóm đã nâng (PR) · breaking change đã xử lý · lệnh cổng + exit code · thành phần giữ lại và lý do · lần rà kế tiếp.

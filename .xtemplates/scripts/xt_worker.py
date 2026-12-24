@@ -79,25 +79,23 @@ def claim(
     return remote.create_ref(ref_name(plan, slice_first, epoch), sha) if sha else FAILED
 
 
-def _clashes(core: ModuleType, entries: list[Doc]) -> None:
-    """Ghi `clash` = task đầu của các lát còn việc có phạm vi giao lát này (SPEC §2.1: trùng, thư mục chứa nhau, glob —
-    đúng phép so của `plan waves`). Lát có task còn mở thiếu `files:` giao với mọi lát còn việc khác."""
-    live = [e for e in entries if e["open"]]
-    for e in entries:
-        e["clash"] = [
-            o["first"]
-            for o in live
-            if o is not e
-            and (
-                e["unscoped"] or o["unscoped"] or any(core._path_overlap(x, y) for x in e["files"] for y in o["files"])
-            )
-        ]
+def _clashes(core: ModuleType, entry: Doc, working: list[Doc]) -> list[str]:
+    """Task đầu của các lát đang làm (`working`) có phạm vi giao `entry` (SPEC §2.1: trùng, thư mục chứa nhau, glob —
+    đúng phép so của `plan waves`). Lát có task còn mở thiếu `files:` giao với mọi lát khác. Chỉ so với lát đang có chủ,
+    không mọi cặp lát (AUD-HAR-844)."""
+    return [
+        o["first"]
+        for o in working
+        if entry["unscoped"]
+        or o["unscoped"]
+        or any(core._path_overlap(x, y) for x in entry["files"] for y in o["files"])
+    ]
 
 
 def slices(core: ModuleType, plan: Path) -> list[Doc]:
-    """Các lát của PLAN theo thứ tự: `{id, first, name, open, after, files, unscoped, clash}`. `open` = task chưa xong;
+    """Các lát của PLAN theo thứ tự: `{id, first, name, open, after, files, unscoped}`. `open` = task chưa xong;
     `after` = task ngoài lát mà task còn mở của lát phụ thuộc (`sau:`); `files` = hợp `files:` của task còn mở; `unscoped`
-    = có task còn mở thiếu `files:`; `clash` xem `_clashes`. Lát = mục `### ` của PLAN (như sổ lát)."""
+    = có task còn mở thiếu `files:`. Lát = mục `### ` của PLAN (như sổ lát)."""
     tasks = core.parse_plan(plan)
     done = {t["id"] for t in tasks if t["state"] == "x"}
     order: dict[str, Doc] = {}
@@ -114,29 +112,34 @@ def slices(core: ModuleType, plan: Path) -> list[Doc]:
         own = set(entry["open"])
         entry["after"] = sorted({d for d in entry["after"] if d not in own})
         entry["files"] = list(dict.fromkeys(entry["files"]))
-    out = list(order.values())
-    _clashes(core, out)
-    return out
+    return list(order.values())
 
 
 def next_slice(
-    plan_slices: list[Doc], held: dict[str, Doc], max_parallel: Optional[int] = None
+    core: ModuleType,
+    plan_slices: list[Doc],
+    held: dict[str, Doc],
+    max_parallel: Optional[int] = None,
+    blocked_by: Optional[list[str]] = None,
 ) -> tuple[Optional[Doc], str]:
     """(lát kế tiếp chưa có ref lượt nào, phụ thuộc đã xong và phạm vi không giao lát đang có chủ, lý do rỗng) hoặc (None,
     mã lý do). Số lát đang có chủ còn việc chạm `worker_max_parallel` → `max_parallel`; còn lát chưa có chủ nhưng không
     giao được → lý do chặn của lát đầu tiên theo thứ tự PLAN (`waiting_dependencies` hoặc `files_overlap`); không còn
-    lát nào → `no_open_slice`."""
-    working = {s["first"] for s in plan_slices if s["open"] and s["first"] in held}
+    lát nào → `no_open_slice`. `blocked_by` (nếu có) nhận task đầu của các lát chặn khi lý do là `files_overlap`."""
+    working = [s for s in plan_slices if s["open"] and s["first"] in held]
     if max_parallel is not None and len(working) >= max_parallel:
         return None, "max_parallel"
     why = ""
     for s in plan_slices:
         if not s["open"] or s["first"] in held:
             continue
-        blocked = "waiting_dependencies" if s["after"] else ("files_overlap" if working & set(s["clash"]) else "")
-        if not blocked:
+        clash = [] if s["after"] else _clashes(core, s, working)
+        if not s["after"] and not clash:
             return s, ""
-        why = why or blocked
+        if not why:
+            why = "waiting_dependencies" if s["after"] else "files_overlap"
+            if blocked_by is not None:
+                blocked_by.extend(clash)
     return None, why or "no_open_slice"
 
 
@@ -162,7 +165,7 @@ def committed_keys(core: ModuleType, base: Path, why: Optional[list[str]] = None
             if _absent(core, base, branch, got.stderr, env):
                 continue
             return None
-        shown = core._git(base, "show", f"{full}:xt.yaml")
+        shown = core._git(base, "show", f"{full}:./xt.yaml")  # `./`: dự án ở thư mục con của repo (AUD-HAR-866)
         if shown.returncode == 0:
             found: dict[str, str] = core._yaml_keys(shown.stdout)
             return found
@@ -354,11 +357,16 @@ class GhRemote:
         `spent()` (AUD-HAR-845): ref lượt r2 tạo từ đầu nhánh r1 nên commit cũ nhất là của r1. Dừng ở commit có dòng dù giá
         trị hỏng (`claimed_at` → None, như `parse_cost`): không lùi về giờ nhận của lượt trước (AUD-HAR-865)."""
         got = self.core._gh_one(f"repos/{{owner}}/{{repo}}/compare/{base_sha}...{sha}")
-        commits = got.get("commits") if isinstance(got.get("commits"), list) else []
-        last = commits[-1].get("commit", {}).get("committer", {}).get("date") if commits else None
+        listed = got.get("commits")
+        commits = listed if isinstance(listed, list) else []
         raw = got.get("ahead_by")
         ahead = raw if isinstance(raw, int) else 0
-        msgs = [c.get("commit", {}).get("message") for c in reversed(commits)] if ahead == len(commits) else []
+        bodies = [c.get("commit") if isinstance(c, dict) else None for c in commits]
+        dated = [b.get("committer") for b in bodies if isinstance(b, dict)]
+        if len(dated) != len(bodies) or not all(isinstance(d, (dict, type(None))) for d in dated):
+            return ahead, None, None  # compare dị dạng: không đoán tuổi hay giờ nhận (AUD-HAR-844)
+        last = (dated[-1] or {}).get("date") if dated else None
+        msgs = [b.get("message") for b in reversed(bodies) if b] if ahead == len(commits) else []
         claim = next((m for m in msgs if _claims(m)), None)
         return ahead, (last if isinstance(last, str) else None), claim
 
@@ -400,12 +408,16 @@ def cmd_next(core: ModuleType, args: argparse.Namespace, remote: Optional[Remote
     except (core.PrInputError, ValueError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
-    chosen, why = next_slice(slices(core, plan), held, got.get("worker_max_parallel"))
-    out = {"slice": chosen["id"] if chosen else None, "name": chosen["name"] if chosen else None, "reason": why}
+    blockers: list[str] = []
+    chosen, why = next_slice(core, slices(core, plan), held, got.get("worker_max_parallel"), blockers)
+    out: Doc = {"slice": chosen["id"] if chosen else None, "name": chosen["name"] if chosen else None, "reason": why}
+    if blockers:
+        out["blocked_by"] = blockers
+    named = f"{why}: {', '.join(blockers)}" if blockers else why
     print(
         json.dumps(out, ensure_ascii=False)
         if args.json
-        else (f"lát kế: {out['slice']} — {out['name']}" if chosen else f"không có lát để nhận ({why})")
+        else (f"lát kế: {out['slice']} — {out['name']}" if chosen else f"không có lát để nhận ({named})")
     )
     return 0 if chosen else 1
 

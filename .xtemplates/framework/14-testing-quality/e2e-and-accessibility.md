@@ -3,7 +3,7 @@ title: E2E & a11y: Playwright/axe, mobile, flaky, trace
 kind: module
 prefix: QA-E2E
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # E2E & a11y: Playwright/axe, mobile, flaky, trace
@@ -72,7 +72,7 @@ updated: 2026-11-24
 - **Chạy E2E trên production** "vì staging không giống". Cách tránh: preview/staging giống production bằng IaC; cấm `baseURL` production trong CI.
 - **Retry 5 lần "cho xanh"** che race thật. Cách tránh: retry ≤ 2 + trace + ticket.
 - **axe chỉ chạy ở một trang** (trang chủ) → bỏ sót form/modal. Cách tránh: helper gọi sau mỗi bước mở modal/trang.
-- **Lighthouse CI làm cổng a11y duy nhất** — repo đứng yên từ 2025-06-26, chấm trang đơn. Cách tránh: axe trong E2E là cổng chính.
+- **Lighthouse CI làm cổng a11y duy nhất** — chỉ chạy một phần rule của axe và chấm trang đơn, không theo luồng. Cách tránh: axe trong E2E là cổng chính.
 - **Agent điều khiển browser làm cổng** (browser-use, TesterArmy…): không tất định, có công cụ bật telemetry mặc định (catalog 11). Cách tránh: chỉ sinh test, người duyệt.
 - **Bỏ mobile viewport** vì "responsive rồi". Cách tránh: QA-E2E-002 bắt buộc 2 project.
 - **Tăng tốc bằng cách bỏ test hoặc nâng retry/timeout** → cổng xanh nhưng hồi quy lọt. Cách tránh: tăng shard, build một lần, đăng nhập một lần, chọn test theo ảnh hưởng (QA-E2E-020…023); không bao giờ để deploy đi qua mà thiếu lần chạy đầy đủ.
@@ -102,7 +102,7 @@ updated: 2026-11-24
 - Playwright auth (`storageState`, project `setup` + `dependencies`, thư mục `playwright/.auth` vào `.gitignore`): <https://playwright.dev/docs/auth> — xác minh 2026-10-18.
 - Playwright parallelism (`fullyParallel`, `--max-failures`/`maxFailures`; trang không nêu số `workers` mặc định): <https://playwright.dev/docs/test-parallel> — xác minh 2026-10-18.
 - Phiên bản (npm, xác minh 2026-10-13; `@playwright/test` 2026-11-24): `@playwright/test` 1.65.1, `@axe-core/playwright` 4.13.0, `pa11y-ci` 5.0.0.
-- Lighthouse CI commit cuối 2025-06-26: <https://github.com/GoogleChrome/lighthouse-ci/commits/main> — xác minh 2026-10-13
+- Lighthouse CI 0.18.0: `npm view @lhci/cli`, <https://github.com/GoogleChrome/lighthouse-ci/releases>, xác minh 2026-12-23
 - WCAG 2.2: <https://www.w3.org/TR/WCAG22/> — xác minh 2026-10-13
 - Catalog `www-donghanhcungban-org/stored` 23 §2.5 (Playwright CI: `workers: 4` đo 80/150s, cache browser −29s, `retries: 2`, `trace: on-first-retry`, desktop+mobile+axe), 11 (agent browser, telemetry) — đọc 2026-10-13.
 - Khung cũ X-stored `quality-supplements.md` Nhóm 2 mục 3–4 (axe hai tầng, 2 project desktop/mobile, `getByRole`), commit `1b80fe4`.

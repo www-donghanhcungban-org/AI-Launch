@@ -3,7 +3,7 @@ title: Chuyển động, hình ảnh, chống 'AI slop', kiểm bằng máy
 kind: module
 prefix: UX-VISUAL
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-12-07
+updated: 2026-12-23
 ---
 
 # Chuyển động, hình ảnh, chống 'AI slop', kiểm bằng máy
@@ -90,7 +90,7 @@ vẫn theo yêu cầu/cổng tương ứng. Không che lỗi reflow bằng `over
 
 | Công cụ (license) | Lệnh | Đặt ở đâu | Ngưỡng |
 |---|---|---|---|
-| `@lhci/cli` 0.15.1 + lighthouse 13.5.0 (Apache-2.0; lhci không commit từ 26/06/2025 — theo dõi thay thế) | `lhci autorun` với `categories:performance|accessibility|best-practices|seo minScore 0.9` | CI PR | ≥ 0.9 cả 4, median của 3 lần |
+| `@lhci/cli` 0.18.0 (kèm lighthouse 13.9.0, Apache-2.0) | `lhci autorun` với `categories:performance|accessibility|best-practices|seo minScore 0.9` | CI PR | ≥ 0.9 cả 4, median của 3 lần |
 | Playwright 1.64.0 (Apache-2.0) | `playwright test --project=visual` trên hai theme, mobile và desktop; cùng viewport, đặt `deviceScaleFactor` 1 và 4, chụp bằng `toHaveScreenshot({ scale: 'device' })` | CI (container cố định) | So ảnh với baseline riêng từng DPR và theme, diff ≤ `maxDiffPixelRatio` đã chốt |
 | Playwright (reflow) | Đặt viewport rộng 320 CSS px; chạy luồng chính ở hai theme | CI E2E | Trang cuộn dọc giữ đủ nội dung và thao tác, không tràn ngang ngoài vùng cần bố cục hai chiều |
 | Trình duyệt (cỡ chữ) | Bật chế độ chỉ phóng chữ, tăng đến 200%, chạy lại luồng chính ở hai theme | Kiểm tay | Nhãn đọc đủ và điều khiển vẫn dùng được |
@@ -110,7 +110,7 @@ vẫn theo yêu cầu/cổng tương ứng. Không che lỗi reflow bằng `over
 - WCAG 2.2 SC 2.2.2 Pause, Stop, Hide: <https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html>; SC 2.3.1, 2.3.3: <https://www.w3.org/TR/WCAG22/> — xác minh 2026-10-13.
 - web.dev — High-performance animations (giới hạn ở `opacity`/`transform`; DevTools Performance/Rendering): <https://web.dev/articles/animations-guide> — xác minh 2026-10-13.
 - Lighthouse performance scoring (0–49 đỏ, 50–89 cam, 90–100 xanh; trọng số LH10: FCP 10, SI 10, LCP 25, TBT 30, CLS 25): <https://developer.chrome.com/docs/lighthouse/performance/performance-scoring> — xác minh 2026-10-13.
-- Lighthouse CI configuration (assert presets, `minScore`, `maxNumericValue`, `numberOfRuns` mặc định 3, aggregation): <https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md> — xác minh 2026-10-13; commit cuối 26/06/2025: <https://github.com/GoogleChrome/lighthouse-ci/commits/main> — xác minh 2026-10-13.
+- Lighthouse CI configuration (assert presets, `minScore`, `maxNumericValue`, `numberOfRuns` mặc định 3, aggregation): <https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md> — xác minh 2026-10-13; bản 0.18.0: `npm view @lhci/cli`, <https://github.com/GoogleChrome/lighthouse-ci/releases>, xác minh 2026-12-23.
 - React 19.3 (09/09/2026: View Transitions, Trusted Types…): <https://react.dev/blog> — xác minh 2026-10-13.
 - Apple HIG Accessibility (Reduce Motion: giảm zoom/scale/peripheral motion, thay bằng fade): <https://developer.apple.com/design/human-interface-guidelines/accessibility> — xác minh 2026-10-13 (dữ liệu JSON của trang).
 - Catalog `www-donghanhcungban-org/stored` mục 06 §4 (trope AI slop: purple mesh gradient, hero căn giữa, 3 card giống nhau, Inter + stock; "taste chỉ bền khi có cổng máy": `check:contrast`, `ui-ux-guard`, Lighthouse 4 category; chưa có benchmark độc lập cho skill gu) và §7/§7b (verify ở zoom 4× cả hai theme, "xoá trước", mật độ 4/10, reduced-motion), đọc 2026-10-13.

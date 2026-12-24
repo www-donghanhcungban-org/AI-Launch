@@ -3,7 +3,7 @@ title: Hiệu năng & tải: k6/Locust, ngưỡng p95, Lighthouse, ngân sách
 kind: module
 prefix: QA-PERF
 applies_to: [web-app, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain, static-site, mobile-app, desktop-app, embedded-iot]
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Hiệu năng & tải: k6/Locust, ngưỡng p95, Lighthouse, ngân sách
@@ -26,7 +26,7 @@ updated: 2026-11-24
 | Hồ sơ / mục tiêu | Công cụ mặc định (xác minh 2026-10-13) | Thay thế + điều kiện | Ngưỡng mặc định (đổi theo `PROJECT.md`) |
 |---|---|---|---|
 | Backend HTTP/gRPC/WebSocket | k6 2.4.0 (AGPL-3.0; script JS, CI tốt) | Locust 2.46.7 (MIT, Python, phân tán dễ); Gatling/Artillery khi đội quen | p95 ≤ 300 ms API nội bộ / ≤ 500 ms công khai; `http_req_failed` < 1% |
-| Web (trang) | Lighthouse CI `@lhci/cli` 0.15.1 (Apache-2.0; **repo đứng yên từ 2025-06-26** — vẫn chạy với Lighthouse 13.5.0) | `lighthouse` CLI + script tự assert; Unlighthouse; WebPageTest API | Performance ≥ 0.9; LCP ≤ 2,5 s; INP ≤ 200 ms; CLS ≤ 0,1 (p75 trên dữ liệu thật) |
+| Web (trang) | Lighthouse CI `@lhci/cli` 0.18.0 (Apache-2.0; kèm Lighthouse 13.9.0) | `lighthouse` CLI + script tự assert; Unlighthouse; WebPageTest API | Performance ≥ 0.9; LCP ≤ 2,5 s; INP ≤ 200 ms; CLS ≤ 0,1 (p75 trên dữ liệu thật) |
 | Bundle JS | `size-limit`/`bundlesize` (phiên bản **chưa xác minh**) | Next/Vite analyzer thủ công | Ngân sách KB theo route, ghi trong repo |
 | Thư viện/CLI | Benchmark trong test: Vitest `bench`, `pytest-benchmark`, Go `testing.B` + `benchstat`, JMH | hyperfine cho CLI | Không chậm hơn > 10% so với baseline |
 | Mobile | Thời gian khởi động lạnh, kích thước app, jank (Android Macrobenchmark, Xcode Instruments) | Firebase Performance | Cold start ≤ 2 s; kích thước theo ngân sách |
@@ -50,7 +50,7 @@ updated: 2026-11-24
 - [ ] `QA-PERF-013` **SHOULD** Truy vấn nóng có test kế hoạch thực thi (không full scan) trên dữ liệu seed lớn. → Kiểm: test `EXPLAIN` (xem [`integration-and-contract.md`](integration-and-contract.md) QA-INT-014).
 - [ ] `QA-PERF-014` **SHOULD** LLM app: đo p95 latency, token/request, chi phí/request trong eval và load test; ngưỡng ghi trong `PROJECT.md`. → Kiểm: báo cáo eval có 3 cột; xem [`../13-ai-engineering/observability-and-cost.md`](../13-ai-engineering/observability-and-cost.md).
 - [ ] `QA-PERF-015` **SHOULD** Lighthouse assertion mới đặt `warn` trước, siết lên `error` sau khi ổn định — không tắt cả cổng. → Kiểm: lịch sử `lighthouserc.json` không có xoá assertion; `warn` có ngày hết hạn trong comment/ticket.
-- [ ] `QA-PERF-016` **MAY** Theo dõi phương án thay Lighthouse CI (repo đứng yên) — đánh giá lại mỗi 6 tháng, ghi ADR nếu đổi.
+- [ ] `QA-PERF-016` **MAY** Theo dõi phương án thay Lighthouse CI (từng nghỉ 06/2025–11/2026) — đánh giá lại mỗi 6 tháng, ghi ADR nếu đổi.
 - [ ] `QA-PERF-017` **MAY** Embedded: HIL đo latency vòng lặp và dùng `size` chặn flash/RAM vượt ngân sách.
 
 ## Bẫy thường gặp
@@ -62,7 +62,7 @@ updated: 2026-11-24
 - **Hạ ngưỡng cho xanh** thay vì sửa. Cách tránh: lý do ghi ở commit/PR khi sửa `lighthouserc`/`thresholds` (hook đánh dấu, `strict` thì hỏi); QA-PERF-015 chỉ cho `warn` có hạn.
 - **Benchmark trên runner chia sẻ** nhiễu lớn → đỏ/xanh ngẫu nhiên. Cách tránh: so tương đối với baseline chạy cùng runner, ngưỡng 10%, lặp nhiều lần; runner riêng cho benchmark quan trọng.
 - **k6 là AGPL-3.0** — chỉ ảnh hưởng khi phân phối k6 sửa đổi; dùng để test không sao, nhưng ghi nhận trong kiểm kê license. Cách tránh: [`../16-compliance-privacy/licensing-and-ip.md`](../16-compliance-privacy/licensing-and-ip.md).
-- **Lighthouse CI đứng yên từ 06/2025** nhưng vẫn là cổng chặn merge của hai repo chủ kho. Cách tránh: ghim phiên bản, theo dõi thay thế (QA-PERF-016).
+- **Lighthouse CI từng nghỉ từ 06/2025 tới 11/2026** trong khi vẫn là cổng chặn merge của hai repo chủ kho. Cách tránh: ghim phiên bản, theo dõi thay thế (QA-PERF-016).
 
 ## Cổng tự động
 
@@ -70,7 +70,7 @@ updated: 2026-11-24
 |---|---|---|---|
 | k6 2.4.0 (AGPL-3.0) | `k6 run --env BASE_URL=$STAGING load/main.js` với `thresholds` + `abortOnFail` | CI nightly; smoke 1 phút ở PR | p95, `rate<0.01` theo script |
 | Locust 2.46.7 (MIT) | `locust -f locustfile.py --headless -u 100 -r 10 -t 10m --exit-code-on-error 1` | CI nightly | như trên (assert trong script) |
-| Lighthouse CI `@lhci/cli` 0.15.1 + Lighthouse 13.5.0 | `lhci autorun` (`collect.numberOfRuns: 3`, `assert.preset: lighthouse:recommended` tuỳ chỉnh) | CI PR | `categories:performance` ≥ 0.9 (`error`); LCP/CLS/TBT theo ngân sách |
+| Lighthouse CI `@lhci/cli` 0.18.0, kèm Lighthouse 13.9.0 | `lhci autorun` (`collect.numberOfRuns: 3`, `assert.preset: lighthouse:recommended` tuỳ chỉnh) | CI PR | `categories:performance` ≥ 0.9 (`error`); LCP/CLS/TBT theo ngân sách |
 | `size-limit` (phiên bản **chưa xác minh**) | `npx size-limit` | CI PR | ≤ ngân sách từng route |
 | `pytest-benchmark` / `benchstat` / Vitest `bench` / JMH | `pytest --benchmark-only --benchmark-compare=baseline --benchmark-compare-fail=mean:10%` · `benchstat old.txt new.txt` | CI (thư viện/CLI) | ≤ +10% |
 | RUM (web-vitals JS → backend/analytics) | `onLCP/onINP/onCLS` gửi về endpoint | production | p75 trong ngưỡng tốt |
@@ -79,7 +79,7 @@ updated: 2026-11-24
 
 - Core Web Vitals (LCP ≤ 2,5 s; INP ≤ 200 ms; CLS ≤ 0,1; p75): <https://web.dev/articles/vitals> — xác minh 2026-10-13
 - k6 thresholds (`p(95)<…`, `http_req_failed: ['rate<0.01']`, `abortOnFail`): <https://grafana.com/docs/k6/latest/using-k6/thresholds/> — xác minh 2026-10-13; k6 v2.4.0 (2026-11-12, đọc 2026-11-24): <https://github.com/grafana/k6/releases>
-- Lighthouse CI configuration (`numberOfRuns`, `aggregationMethod: median`, `categories:performance`): <https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md> — xác minh 2026-10-13; commit cuối 2025-06-26: <https://github.com/GoogleChrome/lighthouse-ci/commits/main>
+- Lighthouse CI configuration (`numberOfRuns`, `aggregationMethod: median`, `categories:performance`): <https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md> — xác minh 2026-10-13; bản 0.18.0: `npm view @lhci/cli`, <https://github.com/GoogleChrome/lighthouse-ci/releases>, xác minh 2026-12-23
 - Phiên bản (registry, xác minh 2026-10-13): npm `@lhci/cli` 0.15.1, `lighthouse` 13.5.0; PyPI `locust` 2.46.7 (2026-10-04).
 - Catalog `www-donghanhcungban-org/stored` 23 §2.5 (Lighthouse ≥ 0,9 + LCP/CLS/TBT trên 5 URL), 13 §4c (Lighthouse CI đứng yên) — đọc 2026-10-13.
 - Khung cũ X-stored `quality-supplements.md` Nhóm 2 mục 2 (ngân sách CWV, `numberOfRuns: 3`, `warn` trước `error`), commit `1b80fe4`.

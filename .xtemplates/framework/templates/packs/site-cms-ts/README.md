@@ -1,7 +1,7 @@
 ---
 title: Gói site-cms-ts — site giới thiệu tĩnh + tin tức qua Decap CMS
 kind: index
-updated: 2026-12-02
+updated: 2026-12-23
 ---
 
 # Gói `site-cms-ts`
@@ -9,7 +9,7 @@ updated: 2026-12-02
 > Stack theo ADR-0109 của khung (`docs/adr/0109-site-cms-ts-pack.md` ở repo khung): Astro dựng tĩnh, Decap CMS lưu tin tức thành
 > tệp Markdown trong git, đăng nhập quản trị bằng OAuth GitHub qua proxy tự host. Không CSDL, không phiên người dùng
 > phía site. Phiên bản gói npm và pnpm ghim trong `starter/package.json` + `starter/pnpm-lock.yaml` (đọc registry npm
-> 2026-12-02; `pnpm audit --audit-level moderate` lúc đó: không có advisory). Hạn hỗ trợ: `support_until` trong `pack.json` (2027-03-02, chấp nhận tạm theo D-697 — chưa xác minh, xét lại khi T-5058 cắt bản).
+> 2026-12-02; `pnpm audit --audit-level moderate` ngày 2026-12-23: không có advisory). Hạn hỗ trợ: `support_until` trong `pack.json` (2027-03-02, chấp nhận tạm theo D-697 — chưa xác minh, xét lại khi T-5058 cắt bản).
 
 ## Có gì (starter)
 
@@ -45,6 +45,7 @@ cổng thật với GitHub giả. Không cần mạng hay dịch vụ ngoài sau
 
 ## Chưa có (lát sau)
 
-CI nghiệm thu và `mutants.json` (T-5058), cài qua `install.py --pack` có test (T-5059), kiểm trình duyệt thật — axe,
+CI nghiệm thu và `mutants.json` (T-5058; CI khung `pack-first-run.yml` mới kiểm `--new` rồi `pnpm dev`), test cài `--plan`
+và repo đã có mã (T-5059), kiểm trình duyệt thật — axe,
 Lighthouse, `getAnimations()` khi reduced-motion, luồng đăng nhập Decap qua proxy (T-5060). Tệp `.astro` chưa qua
 `astro check`; `pnpm typecheck` kiểm các tệp `.ts`.

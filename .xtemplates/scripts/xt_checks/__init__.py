@@ -19,6 +19,7 @@ from typing import Any, TypeVar
 
 KINDS: tuple[str, ...] = (
     "ac-trace",
+    "adr-headings",
     "credits",
     "dedup-leak",
     "design-evidence",
@@ -33,6 +34,7 @@ KINDS: tuple[str, ...] = (
     "pii-vn",
     "sbom",
     "srm",
+    "subprocess-timeout",
     "tokens",
     "trace",
     "vex",

@@ -4,7 +4,7 @@ kind: profile
 slug: static-site
 prefix: PRF-STATIC
 modules: [04-standards/*, 05-architecture/*, 06-design-ux/*, 07-frontend/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-11-26
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Site nội dung tĩnh / tài liệu / landing
@@ -42,11 +42,11 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 |---|---|---|---|
 | Generator | Astro (content collections, islands, 0 JS mặc định) | 7.3.8 (endoflife.date không có `astro`) | Next.js 16.4.6 `output: 'export'` khi đội đã dùng Next; Eleventy `@11ty/eleventy` 3.1.6 khi muốn tối giản; Hugo v0.167.0 (GitHub release 28/09, năm không hiển thị) khi site rất lớn cần build nhanh; MkDocs Material 9.7.7 cho docs Python |
 | Ngôn ngữ | TypeScript 7.0.2 (nếu có script) + Markdown/MDX | — | — |
-| Node CI | 24 LTS | 24.22.3 | — |
+| Node CI | LTS | Nhánh theo [`runtime-versions.json`](../runtime-versions.json) | — |
 | CSS | Tailwind 4.3.5 hoặc CSS thuần với tokens | — | — |
 | Search | Pagefind (index tĩnh lúc build) | v1.5.2 (GitHub release 12/04, năm không hiển thị) | Dịch vụ search ngoài khi > hàng chục nghìn trang (chưa xác minh) |
 | Link check | lychee | v0.24.2 (GitHub release 01/05, năm không hiển thị) | `linkinator` (chưa xác minh phiên bản) |
-| Hiệu năng/SEO/a11y CI | `@lhci/cli` 0.15.1 (cảnh báo repo ít hoạt động — xem [`web-app.md`](web-app.md)) + `@axe-core/playwright` 4.13.0 | — | `lighthouse` 13.5.0 trực tiếp |
+| Hiệu năng/SEO/a11y CI | `@lhci/cli` 0.18.0 (xem [`web-app.md`](web-app.md)) + `@axe-core/playwright` 4.13.0 | — | `lighthouse` 13.5.0 trực tiếp |
 | E2E | Playwright 1.64.0 | — | — |
 | Lint/format | Biome 2.5.15; markdownlint (chưa xác minh phiên bản) | — | — |
 | Hosting | Cloudflare Pages / Netlify / Vercel / GitHub Pages | `wrangler` 4.149.0 | Object storage + CDN tự quản khi ràng buộc dữ liệu |
@@ -55,12 +55,12 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 ## Checklist
 
 - [ ] `PRF-STATIC-001` **MUST** Build tái lập từ clean checkout bằng một lệnh, output vào thư mục duy nhất; asset có hash nội dung trong tên file; lockfile commit. → Kiểm: CI `pnpm i --frozen-lockfile && pnpm build` trên runner sạch; build 2 lần cho cùng hash thư mục `dist/` (trừ sitemap có ngày).
-- [ ] `PRF-STATIC-002` **MUST** 0 link gãy nội bộ và 0 anchor sai trên toàn site sau build; link ngoài kiểm theo lịch (không chặn PR vì site ngoài chập chờn). → Kiểm: `lychee --offline dist/` (hoặc `lychee 'dist/**/*.html' --exclude-all-private`) trong CI PR; job cron hằng tuần kiểm link ngoài có `--accept 200,429`.
-- [ ] `PRF-STATIC-003` **MUST** Core Web Vitals p75 mobile: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1; Lighthouse Performance/SEO/Accessibility/Best Practices ≥ 0.9 trên trang chủ + 4 mẫu trang. → Kiểm: `lhci autorun` assertions; job required. · Nguồn: web.dev/vitals; ngân sách ở [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md)
+- [ ] `PRF-STATIC-002` **MUST** 0 link gãy nội bộ và 0 anchor sai trên toàn site sau build; link ngoài kiểm theo lịch (không chặn PR vì site ngoài chập chờn). → Kiểm: `lychee --offline --include-fragments dist/` (hoặc `lychee --include-fragments 'dist/**/*.html' --exclude-all-private`) trong CI PR; job cron hằng tuần kiểm link ngoài có `--accept 200,429`.
+- [ ] `PRF-STATIC-003` **MUST** Core Web Vitals mobile trên trang chủ + 4 mẫu trang. Mọi quy mô, số lab: Lighthouse Performance/SEO/Accessibility/Best Practices ≥ 0.9, LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 200 ms (lab không đo được INP, TBT là proxy). Từ quy mô M thêm số thực địa p75: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1. → Kiểm: `lhci autorun` assertions (4 category, LCP, CLS, `total-blocking-time`), job required; từ M: báo cáo CrUX (nếu đủ lưu lượng) hoặc RUM `web-vitals` p75 LCP/INP/CLS mobile. · Nguồn: https://web.dev/articles/vitals và https://web.dev/articles/tbt (xác minh 2026-12-23); ngân sách ở [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md)
 - [ ] `PRF-STATIC-004` **MUST** SEO kỹ thuật: `sitemap.xml` sinh tự động, `robots.txt`, canonical mỗi trang, `<title>`/`meta description` duy nhất, Open Graph/Twitter card, structured data (JSON-LD) cho bài viết/sản phẩm, redirect 301 khi đổi URL; JSON-LD hợp lệ và lập chỉ mục theo [`FE-RENDER-019…021`](../07-frontend/rendering-and-routing.md). → Kiểm: test E2E đọc meta mỗi mẫu trang; `curl /sitemap.xml` 200 và chứa mọi route; file `_redirects`/`vercel.json` có test.
 - [ ] `PRF-STATIC-005` **MUST** Security headers qua cấu hình hosting: CSP (không `unsafe-inline` script; islands dùng hash/nonce lúc build), HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`; GitHub Pages không đặt header được → dùng `<meta http-equiv="Content-Security-Policy">` và ghi giới hạn. → Kiểm: test E2E đọc header trên preview; `curl -sI` trong CI. · Nguồn: CSP Level 3; [`../07-frontend/client-security.md`](../07-frontend/client-security.md)
 - [ ] `PRF-STATIC-006` **MUST** A11y: axe 0 `critical`/`serious` trên mọi mẫu trang; heading có thứ tự; ảnh có `alt`; tương phản AA; điều hướng bàn phím và skip link. → Kiểm: `@axe-core/playwright` trên tập trang mẫu; Lighthouse Accessibility ≥ 0.9. · Nguồn: WCAG 2.2 AA; [`../06-design-ux/accessibility.md`](../06-design-ux/accessibility.md)
-- [ ] `PRF-STATIC-007` **MUST** Ảnh và font tối ưu lúc build: định dạng hiện đại (AVIF/WebP) + `srcset`, `width`/`height` đặt sẵn, lazy-load ngoài màn hình đầu; font self-host, `font-display: swap`, preload font chính. → Kiểm: Lighthouse audit "Properly size images"/"Serve images in next-gen formats" đạt; CLS ≤ 0.1.
+- [ ] `PRF-STATIC-007` **MUST** Ảnh và font tối ưu lúc build: định dạng hiện đại (AVIF/WebP) + `srcset`, `width`/`height` đặt sẵn, lazy-load ngoài màn hình đầu; font self-host, `font-display: swap`, preload font chính. → Kiểm: Lighthouse insight `image-delivery-insight` đạt (Lighthouse 13 đã gộp các audit ảnh cũ vào đây; bản ≤ 12 dùng `uses-responsive-images` và `modern-image-formats`); CLS ≤ 0.1.
 - [ ] `PRF-STATIC-008` **MUST** Không có bí mật trong repo hay trong `dist/`; mọi khóa (CMS, form, analytics) là loại public-safe hoặc nằm ở edge function. → Kiểm: gitleaks trên repo và `dist/`; grep `dist/` tìm chuỗi `sk_|secret|token`. · Nguồn: [`../12-security/secrets-management.md`](../12-security/secrets-management.md)
 - [ ] `PRF-STATIC-009` **MUST@M** Preview deployment cho mỗi PR, production chỉ deploy từ nhánh chính qua CI; rollback = redeploy bản trước. → Kiểm: PR có URL preview; log deploy từ CI.
 - [ ] `PRF-STATIC-010` **SHOULD** Ngân sách trang: tổng JS ≤ ngưỡng dự án đặt trong `PROJECT.md` (Astro mặc định 0 JS; mỗi island phải có lý do); ảnh LCP ≤ ngưỡng. → Kiểm: `size-limit` 14.2.0 hoặc Lighthouse budget (`budgets` trong `lighthouserc.json`).
@@ -96,7 +96,7 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 - **Nhúng khóa "bí mật" vào JS client** vì không có server. Hàng rào: gitleaks trên `dist/`; chỉ khóa public-safe.
 - **Island/JS tích tụ** vì "thêm chút tương tác" → site tĩnh thành SPA chậm. Hàng rào: ngân sách JS + mỗi island có lý do trong PR.
 - **GitHub Pages không đặt được header** → CSP/HSTS thiếu mà không ai biết. Hàng rào: ghi giới hạn trong ADR; cân nhắc hosting có header.
-- **Lighthouse CI đứng yên** (không commit từ 2025-06-26 theo catalog): vẫn dùng được nhưng theo dõi; có đường thay bằng `lighthouse` + script assert.
+- **Lighthouse CI từng nghỉ dài** (06/2025–11/2026): ghim phiên bản; có đường thay bằng `lighthouse` + script assert.
 
 ## Nguồn
 

@@ -3,7 +3,7 @@ title: Kỹ thuật hiệu năng chung: đo trước, ngân sách, profiling, re
 kind: module
 prefix: XC-PERF
 applies_to: [all]
-updated: 2026-10-14
+updated: 2026-12-23
 ---
 
 # Kỹ thuật hiệu năng chung: đo trước, ngân sách, profiling, regression
@@ -76,7 +76,7 @@ updated: 2026-10-14
 | CLI/binary thời gian | hyperfine v2.0.0 (MIT/Apache-2.0) | `hyperfine --warmup 3 --runs 10 --export-json out.json 'cli …'` | CI (runner cố định) | trung vị ≤ baseline × 1.1 |
 | Micro-benchmark | pytest-benchmark 5.3.0 (BSD-2) · `go test -bench` + benchstat (BSD-3) · criterion.rs (MIT/Apache) · JMH (GPL-2.0 + CPE) · BenchmarkDotNet (MIT) | `pytest --benchmark-compare=baseline --benchmark-compare-fail=mean:10%` | CI | regression ≤ 10 % |
 | Tải/p95 API | k6 v2.3.0 (AGPL-3.0, chạy như công cụ) · Locust (MIT) | `k6 run --out json smoke.js` với `thresholds` | CI smoke + nightly | `p(95)<…`, `rate<0.01` |
-| Web | Lighthouse CI (Apache-2.0; repo đứng yên từ 2025-06 — theo dõi) · size-limit (MIT) | `lhci autorun` · `size-limit` | CI PR | theo [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md) |
+| Web | Lighthouse CI (Apache-2.0) · size-limit (MIT) | `lhci autorun` · `size-limit` | CI PR | theo [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md) |
 | Profiling | py-spy (MIT) · pprof (Apache-2.0) · perf · async-profiler (Apache-2.0) · Chrome DevTools | `py-spy record -o profile.svg -- python app.py` | khi mở PR perf | artefact profile đính kèm |
 | Field | OpenTelemetry (Apache-2.0) metrics/histogram · web-vitals (Apache-2.0) | — | prod | alert p95/LCP theo SLO |
 | ReDoS | `recheck`/`safe-regex` (MIT) | `lint` | CI | 0 regex nguy hiểm |
@@ -90,5 +90,5 @@ updated: 2026-10-14
 - hyperfine v2.0.0: <https://github.com/sharkdp/hyperfine/releases/latest> — xác minh 2026-10-13; pytest-benchmark 5.3.0 (PyPI) — xác minh 2026-10-13
 - Command Line Interface Guidelines (responsiveness, output): <https://clig.dev/> — xác minh 2026-10-13
 - Conventional Commits 1.0.0 (`perf` type): <https://www.conventionalcommits.org/en/v1.0.0/> — xác minh 2026-10-13
-- Lighthouse CI đứng yên từ 2025-06-26 theo [`../../research/2026-10-13-stored-catalog-extraction.md`](../../research/2026-10-13-stored-catalog-extraction.md) (catalog 13 §4c) — đọc 2026-10-13
+- Lighthouse CI 0.18.0 (2026-12-17), phát hành lại từ 11/2026: `npm view @lhci/cli`, <https://github.com/GoogleChrome/lighthouse-ci/releases>, xác minh 2026-12-23
 - Khung cũ X-stored `quality-supplements.md` N2 §2 (ngân sách), §9 (đo trước–sau, tối ưu non), commit `1b80fe4`; catalog `www-donghanhcungban-org/stored` 19 (aggregator sai số ~100 lần), 21 §8 (circuit breaker 80/90/100 %), 23 §2.5/§4.4, đọc 2026-10-13.

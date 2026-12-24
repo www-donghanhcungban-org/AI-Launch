@@ -28,7 +28,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           status=0
-          python3 .xtemplates/scripts/xt.py upgrade check || status=$?
+          python3 .xtemplates/scripts/xt.py upgrade check > "$RUNNER_TEMP/xt-upgrade-check.txt" || status=$?
+          cat "$RUNNER_TEMP/xt-upgrade-check.txt"
           case "$status" in
             0|11) ;;
             10) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
@@ -43,6 +44,24 @@ jobs:
           GIT_COMMITTER_NAME: xt-upgrade
           GIT_COMMITTER_EMAIL: xt-upgrade@users.noreply.github.com
         run: |
-          test -n "$GH_TOKEN" || { echo "::error::Cần XT_STEWARD_TOKEN của dự án để CI chạy cho PR nâng bản."; exit 1; }
+          # Chưa có secret (R-72): chỉ báo, không mở PR bằng github.token vì PR đó không kích CI. Lỗi thật vẫn đỏ.
+          if [ -z "$GH_TOKEN" ]; then
+            {
+              echo "### Có việc nâng khung, chưa mở PR vì thiếu secret XT_STEWARD_TOKEN"
+              echo
+              cat "$RUNNER_TEMP/xt-upgrade-check.txt"
+              echo
+              echo "Nâng tay: ở gốc dự án, trên máy đã \`gh auth login\`, chạy:"
+              echo
+              echo '```sh'
+              echo "gh auth setup-git --hostname github.com"
+              echo "python3 .xtemplates/scripts/xt.py upgrade open-pr"
+              echo '```'
+              echo
+              echo "Bật tự mở PR: \`gh secret set XT_STEWARD_TOKEN\` (token có Contents, Pull requests và Workflows: write)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Chưa mở PR nâng khung::Thiếu XT_STEWARD_TOKEN; lệnh nâng ở job summary."
+            exit 0
+          fi
           gh auth setup-git --hostname github.com
           python3 .xtemplates/scripts/xt.py upgrade open-pr

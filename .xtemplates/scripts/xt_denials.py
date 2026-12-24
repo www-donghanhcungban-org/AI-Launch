@@ -1,16 +1,21 @@
 """Sổ từ chối của bộ phân loại Auto (T-5261, D-721): hook `PermissionDenied` ghi mỗi lần một dòng siêu dữ liệu vào
 `.autopilot/denials.jsonl` (Git bỏ qua). Chỉ quan sát: không bao giờ in `retry`, không chặn, mọi lỗi nuốt (fail-open).
-Không lưu nguyên `tool_input` (lệnh bị chặn dễ chứa bí mật): chỉ tên chương trình và lệnh con đã che, cùng băm của lời
-gọi. Số đếm là ước lượng chặn trên: sổ không thấy lần gọi được cho qua nên không biết chuỗi liên tiếp thật."""
+Không lưu nguyên `tool_input` (lệnh bị chặn dễ chứa bí mật): chỉ họ lệnh lấy từ danh sách khai sẵn, cùng băm của lời
+gọi. Số đếm là ước lượng chặn trên: sổ không thấy lần gọi được cho qua nên không biết chuỗi liên tiếp thật.
+
+Cuối tệp là thống kê nhật ký quyết định của hook guard (`.autopilot/guard-log.jsonl`) cho `loop stats`."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
-import shlex
 import subprocess
+from collections import Counter
+from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -20,8 +25,6 @@ SCHEMA = 1
 FILE = "denials.jsonl"
 LABEL_RE = re.compile(r"\[([^\[\]\n]{1,80})\]")  # nhãn đầu tiên trong `[...]` của lý do
 UNAVAILABLE = "Classifier unavailable"
-ASSIGN_RE = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=")
-SUBCMD_RE = re.compile(r"\A[a-z][a-z0-9-]{0,24}\Z")  # dạng lệnh con (`push`, `pr`, `s3`); khác → chỉ tên
 # Stop hook đếm theo phiên hiện tại (cả hai ngưỡng hộp thoại của Auto tính trong phiên, không theo sổ cộng dồn mọi phiên):
 REMIND_SESSION = 3  # nhắc từ 3 lần (ngưỡng hộp thoại: 3 liên tiếp; số của sổ là chặn trên của chuỗi liên tiếp)
 REMIND_TOTAL = 20  # từ 20 lần lời nhắc nói rõ đã chạm ngưỡng 20 cộng dồn trong phiên
@@ -40,29 +43,23 @@ def kind_of(reason: str) -> tuple[str, str]:
     return ("verdict", hit.group(1).strip()) if hit else ("no_verdict", "")
 
 
-def program_of(core: ModuleType, tool: str, tool_input: object) -> str:
-    """Tên chương trình và lệnh con của lệnh Bash (bỏ gán biến đầu lệnh), đã che bí mật; tool khác → rỗng."""
-    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if tool != "Bash" or not isinstance(cmd, str):
+def program_of(tool: str, tool_input: object) -> str:
+    """Họ lệnh của lời gọi shell, theo thứ tự trong lệnh, nối bằng ` · `; tool khác → rỗng. Mỗi họ ghép từ danh sách khai sẵn
+    của `guard_log.py` (chữ khác thành `khác`) nên bí mật nằm ở chỗ của tên chương trình (`$pw='…'; gh`, `'…' | docker login`)
+    không vào sổ. Dự án không có tệp đó, hay tệp hỏng → rỗng, không quay về chép chữ của lệnh."""
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if tool not in ("Bash", "PowerShell") or not isinstance(command, str):
         return ""
+    here = Path(__file__).resolve()
+    # tệp này nằm ở `scripts/` của khung hoặc `.xtemplates/scripts/` của dự án
+    hooks = [here.parents[up] / ".claude" / "hooks" / "guard_log.py" for up in (1, 2)]
+    space: Doc = {"__name__": "guard_log"}
     try:
-        words = shlex.split(cmd.split("\n", 1)[0], comments=True)
-    except ValueError:
-        words = cmd.split()
-    words = [w for w in words if not ASSIGN_RE.match(w)][:2]
-    if not words:
+        path = next(p for p in hooks if p.is_file())
+        exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), space)
+        return " · ".join(space["shell_families"](command, tool == "PowerShell"))
+    except (Exception, SystemExit):
         return ""
-    name = str(core.redact(Path(words[0]).name))[:80]
-    sub = words[1] if len(words) == 2 else ""
-    return f"{name} {sub}" if _subcommand(core, sub) else name
-
-
-def _subcommand(core: ModuleType, word: str) -> bool:
-    """Từ thứ hai chỉ giữ khi có dạng lệnh con và không giống bí mật: bí mật trần (`sshpass <pw>`, `echo <pw> | sudo -S`)
-    không có tiền tố mà `redact` nhận ra. Chữ số trong từ dài hơn 6 ký tự coi là bí mật (giữ `s3`, `ec2`, `k8s`)."""
-    if not SUBCMD_RE.match(word) or core.redact(word) != word:
-        return False
-    return len(word) <= 6 or not any(c.isdigit() for c in word)
 
 
 def digest(tool: str, tool_input: object) -> str:
@@ -90,14 +87,15 @@ def build(core: ModuleType, payload: Doc, at: str) -> Doc:
         "tool": tool,
         "kind": kind,
         "label": str(core.redact(label)),
-        "program": program_of(core, tool, payload.get("tool_input")),
+        "program": program_of(tool, payload.get("tool_input")),
         "digest": digest(tool, payload.get("tool_input")),
     }
 
 
-def record(core: ModuleType, base: Path, payload_text: str) -> None:
+def record(core: ModuleType, base: Path, payload_text: str, seen: dict[str, int] | None = None) -> None:
     """Ghi một dòng; payload rỗng, không phải object JSON, lỗi I/O hay lỗi mã hoá → bỏ qua (hook luôn exit 0, không in
-    gì). Ghi `ensure_ascii` để surrogate lẻ trong payload vẫn thành dòng UTF-8 hợp lệ."""
+    gì). Ghi `ensure_ascii` để surrogate lẻ trong payload vẫn thành dòng UTF-8 hợp lệ. `seen`: số dòng mà hook đã ghi
+    trong lượt theo digest — dòng trùng mang `dup` và trừ một (AUD-HAR-729)."""
     if not payload_text.strip():
         return
     try:
@@ -108,8 +106,11 @@ def record(core: ModuleType, base: Path, payload_text: str) -> None:
         return
     try:
         (base / ".autopilot").mkdir(exist_ok=True)
-        line = json.dumps(build(core, payload, core.now_iso()), ensure_ascii=True, sort_keys=True)
-        core._append_line(base, FILE, line)
+        row = build(core, payload, core.now_iso())
+        if seen and seen.get(row["digest"], 0) > 0:
+            seen[row["digest"]] -= 1
+            row["dup"] = True
+        core._append_line(base, FILE, json.dumps(row, ensure_ascii=True, sort_keys=True))
     except (OSError, ValueError):  # ValueError: UnicodeEncodeError khi lớp ghi gặp ký tự không mã hoá được
         return
 
@@ -133,8 +134,9 @@ def read(base: Path) -> list[Doc]:
 
 def summary(base: Path, session: str = "") -> Doc:
     """Tổng của sổ, số của phiên (`session`, mặc định phiên của dòng cuối) — chặn trên của chuỗi liên tiếp — và số theo
-    nhãn. Không có `remaining`: ngưỡng thật đếm cả lần cho qua mà sổ không thấy."""
-    rows = read(base)
+    nhãn. Không có `remaining`: ngưỡng thật đếm cả lần cho qua mà sổ không thấy. Dòng `dup` (stream ghi lại lần hook đã
+    ghi) không đếm."""
+    rows = [r for r in read(base) if not r.get("dup")]
     cur = session or (str(rows[-1].get("session") or "") if rows else "")
     labels: dict[str, int] = {}
     for row in rows:
@@ -233,14 +235,15 @@ def run_turn(core: ModuleType, cmd: list[str], base: Path, timeout: float | None
     gọi biết lượt đã chạy (stub khi thiếu module trả None → nơi gọi tự chạy agent; AUD-HAR-733). Quá giờ: phần đầu ra đã
     nhận vẫn được xử lý rồi ném lại `TimeoutExpired` cho nơi gọi (AUD-HAR-732) — sự kiện `result` thường chưa tới nên
     thường không còn gì; từ chối giữa lượt do hook `PermissionDenied` ghi."""
+    since = core.now_iso()
     try:
         proc = subprocess.run(
             cmd, cwd=base, timeout=timeout, check=False, stdout=subprocess.PIPE, text=True, errors="replace"
         )
     except subprocess.TimeoutExpired as exc:
-        _finish(core, base, _partial(exc.stdout))
+        _finish(core, base, _partial(exc.stdout), since)
         raise
-    _finish(core, base, proc.stdout)
+    _finish(core, base, proc.stdout, since)
     return True
 
 
@@ -251,9 +254,117 @@ def _partial(raw: object) -> str:
     return raw if isinstance(raw, str) else ""
 
 
-def _finish(core: ModuleType, base: Path, out: str) -> None:
+def _hook_rows(base: Path, since: str) -> dict[str, int]:
+    """Số dòng theo digest mà hook `PermissionDenied` ghi từ lúc lượt bắt đầu (phiên khác nhãn của lần chạy)."""
+    seen: dict[str, int] = {}
+    for row in read(base):
+        if str(row.get("at") or "") >= since and row.get("session") != _run_tag():
+            key = str(row.get("digest") or "")
+            seen[key] = seen.get(key, 0) + 1
+    return seen
+
+
+def _finish(core: ModuleType, base: Path, out: str, since: str) -> None:
     """In lời kết (nếu có) và ghi mỗi từ chối của đầu ra stream-json vào sổ dưới nhãn của lần chạy."""
     if text := stream_result(out):
         print(text, flush=True)
+    seen = _hook_rows(base, since)
     for d in stream_denials(out):
-        record(core, base, json.dumps({**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}))
+        payload = {**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}
+        record(core, base, json.dumps(payload), seen)
+
+
+GUARD_LOG = "guard-log.jsonl"  # hook guard nối mỗi quyết định (AUD-HAR-199) — tên giữ GIỐNG `guard.GUARD_LOG`
+NO_FAMILY = "chưa ghi họ lệnh"  # dòng cũ, hoặc `guard_log.py` vắng lúc ghi
+TOP_ROWS = 5
+
+
+def _word(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _guard_rows(base: Path, since: datetime | None) -> list[Doc]:
+    """Các dòng của nhật ký guard từ mốc `since` (None = mọi dòng); thiếu tệp → rỗng, dòng hỏng bị bỏ."""
+    path = base / ".autopilot" / GUARD_LOG
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    floor = since.timestamp() if since else -math.inf
+    return [r for r in _events(text) if isinstance(r.get("ts"), int) and r["ts"] >= floor]
+
+
+def _ratio(part: int, whole: int) -> float | None:
+    return round(part / whole, 4) if whole else None
+
+
+def _table(denied: Counter[str], totals: Mapping[str, int]) -> dict[str, Doc]:
+    """Nhãn → số chặn, tổng và tỷ lệ; nhóm chặn nhiều đứng trước."""
+    ranked = sorted(totals, key=lambda k: (-denied[k], -totals[k], k))
+    return {k: {"deny": denied[k], "total": totals[k], "rate": _ratio(denied[k], totals[k])} for k in ranked}
+
+
+def _families(row: Doc) -> set[str]:
+    value = row.get("families")
+    return {f for f in value if isinstance(f, str) and f} if isinstance(value, list) else {NO_FAMILY}
+
+
+def _retried(rows: list[Doc]) -> int:
+    """Số lời gọi lặp lại y nguyên (cùng phiên, cùng băm) một lời gọi mà lần gần nhất bị chặn. Đổi một chữ, kể cả phần mô
+    tả của lời gọi, là băm khác nên không đếm; dòng không có băm không đếm."""
+    denied: dict[tuple[str, str], bool] = {}
+    count = 0
+    for row in rows:
+        key = (_word(row.get("session")), _word(row.get("digest")))
+        if key[1]:
+            count += denied.get(key, False)
+            denied[key] = row.get("decision") == "deny"
+    return count
+
+
+def guard_stats(base: Path, since: datetime | None) -> Doc:
+    """Số quyết định, số chặn và BUDGET của hook guard (AUD-HAR-199), tỷ lệ chặn theo mã lý do và theo họ lệnh, số lần thử
+    lại y nguyên. Mã quyết định luôn kết luận nên mẫu số của mã là mọi quyết định; mẫu số của họ là các dòng có họ đó, lệnh
+    ghép tính cho mọi họ có trong nó. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây."""
+    rows = _guard_rows(base, since)
+    blocked = [r for r in rows if r.get("decision") == "deny"]
+    deny = len(blocked)
+    codes = Counter(_word(r.get("code")) or "?" for r in blocked)
+    budget = sum(r.get("code") == "BUDGET" for r in rows)
+    return {
+        "decisions": len(rows),
+        "deny": deny,
+        "budget": budget,
+        "deny_rate": _ratio(deny, len(rows)),
+        "budget_rate": _ratio(budget, len(rows)),
+        "sessions": len({_word(r.get("session")) for r in rows}),
+        "by_code": _table(codes, dict.fromkeys(codes, len(rows))),
+        "by_family": _table(
+            Counter(f for r in blocked for f in _families(r)), Counter(f for r in rows for f in _families(r))
+        ),
+        "retried": _retried(rows),
+    }
+
+
+def _percent(rate: float | None) -> str:
+    return "—" if rate is None else f"{rate:.0%}"
+
+
+def _top(table: dict[str, Doc]) -> str:
+    """Các nhóm có lần bị chặn, tối đa `TOP_ROWS`: `nhãn chặn/tổng (tỷ lệ)`."""
+    shown = [f"{k} {v['deny']}/{v['total']} ({_percent(v['rate'])})" for k, v in table.items() if v["deny"]]
+    more = [f"còn {len(shown) - TOP_ROWS} nhóm (`--json`)"] if len(shown) > TOP_ROWS else []
+    return " · ".join(shown[:TOP_ROWS] + more)
+
+
+def guard_lines(stats: Doc) -> list[str]:
+    """Các dòng của `loop stats`: tổng, rồi khi có lần chặn thì thêm tỷ lệ theo mã, theo họ lệnh và số lần thử lại."""
+    lines = [
+        f"Guard: {stats['decisions']} quyết định · chặn {stats['deny']} ({_percent(stats['deny_rate'])}) · "
+        f"BUDGET {stats['budget']} ({_percent(stats['budget_rate'])}) · {stats['sessions']} phiên (AUD-HAR-199)"
+    ]
+    if stats["deny"]:
+        lines += [
+            f"  chặn theo mã, trên mọi quyết định: {_top(stats['by_code'])}",
+            f"  chặn/tổng theo họ lệnh (lệnh ghép tính cho mọi họ có trong nó): {_top(stats['by_family'])}",
+            f"  bị chặn rồi thử lại y nguyên: {stats['retried']} lần",
+            "  đây là tỷ lệ chặn, không phải tỷ lệ chặn oan: nhật ký không biết lần chặn nào là oan",
+        ]
+    return lines

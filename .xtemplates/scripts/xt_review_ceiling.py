@@ -46,9 +46,12 @@ def reviewer_ceiling_error(args: Any, table: Any, family: Callable[[str], Option
     `table` là bảng bậc `xt_tiers.Tiers`. `--blocking`/`--inconclusive` không mở merge nên không bị chặn ở đây."""
     if not getattr(args, "clean", False):
         return None
-    if over_ceiling(args.reviewer_effort):
+    effort, source = args.reviewer_effort, ""
+    if not effort:  # không khai: biến này đè frontmatter của mọi vai, reviewer chạy đúng mức đó (AUD-HAR-616)
+        effort, source = os.environ.get(ENV_KEY, "").strip().lower(), f" (từ biến {ENV_KEY}, vì không khai effort)"
+    if over_ceiling(effort):
         return (
-            f"reviewer effort '{args.reviewer_effort}' vượt trần '{EFFORT_CEILING}' (ADR-0110, D-623) — chạy reviewer ở "
+            f"reviewer effort '{effort}'{source} vượt trần '{EFFORT_CEILING}' (ADR-0110, D-623) — chạy reviewer ở "
             f"effort {EFFORT_CEILING} hoặc thấp hơn; kết luận không chắc thì `pr reviewed --inconclusive`"
         )
     model = args.reviewer_model or ""

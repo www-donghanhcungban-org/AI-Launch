@@ -25,6 +25,17 @@
     "supported": false,
     "reason": "Site Astro dựng tĩnh (output: \"static\"), không CSDL, không API nghiệp vụ để giả lập: `pnpm dev` đã cho xem đúng site. Tin tức là tệp Markdown trong git qua Decap CMS; đăng nhập quản trị cần proxy OAuth GitHub tự host (`pnpm auth`) với OAUTH_CLIENT_SECRET thật, nên không giả lập trong prototype."
   },
+  "first_run": [
+    {
+      "title": "Chạy site ở máy",
+      "run": [
+        "pnpm install --frozen-lockfile",
+        "pnpm dev"
+      ],
+      "url": "http://localhost:4321/",
+      "needs": "Node 24 và pnpm 12.16.1"
+    }
+  ],
   "xt_yaml": {
     "dev": "pnpm dev",
     "lint": "pnpm lint",

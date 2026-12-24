@@ -18,11 +18,25 @@ backup=""
 entries=()
 
 usage() {
+  printf 'ví dụ:\n  scripts/xt-perm-setup.sh --dry-run\n\n'
   sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say() {
   printf '%s\n' "$*"
+}
+
+# Mọi lời gọi `gh` có hạn (BASE-ERR-004), chạy qua python3 vì macOS không có lệnh `timeout`. Hai lệnh chờ người được 15 phút.
+gh() {
+  local limit=60
+  case "$1 ${2:-}" in "auth refresh" | "secret set") limit=900 ;; esac
+  python3 -I -c '
+import subprocess, sys
+try:
+    sys.exit(subprocess.run(["gh", *sys.argv[2:]], timeout=float(sys.argv[1])).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(f"  gh {sys.argv[2]}: quá hạn {sys.argv[1]} giây")
+' "$limit" "$@"
 }
 
 step() {
@@ -248,7 +262,7 @@ else
 fi
 
 failed=0
-if command -v gh >/dev/null 2>&1; then
+if type -P gh >/dev/null; then
   step_scopes || failed=1
   if check_repo; then
     step_ruleset || failed=1

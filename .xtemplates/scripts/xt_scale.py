@@ -99,7 +99,7 @@ def audit_window(patch: str, start: dt.datetime, end: dt.datetime) -> set[int] |
 
 def _originals(repo: str, entry: dict[str, Any], get: Callable[[str], Any], revert: re.Pattern[str]) -> set[int]:
     body = entry.get("body") or ""
-    numbers = {int(n) for n in re.findall(r"\breverts?\s+#([1-9][0-9]*)\b", body, re.I)}
+    numbers = {int(n) for n in re.findall(rf"\breverts?\s+(?:{re.escape(repo)})?#([1-9][0-9]*)\b", body, re.I)}
     for sha in re.findall(r"\breverts?\s+(?:commit\s+)?([a-f0-9]{7,64})\b", body, re.I):
         related = get(f"repos/{repo}/commits/{sha}/pulls")
         if not isinstance(related, list) or len(related) != 1:

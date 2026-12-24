@@ -8,7 +8,7 @@ argument-hint: "[full|delta|group:<MÃ>|resume]"
 
 Phương pháp đầy đủ (nhóm, mức, schema phát hiện, Definition of Complete): `<FW>/00-method/audit.md`.
 `<FW>` = `.xtemplates/framework` ở dự án đích, `framework` ở repo khung. `<XT>` = `python3 .xtemplates/scripts/xt.py` (hoặc `python3 scripts/xt.py`).
-Sổ máy đọc: `docs/ops/AUDIT-STATUS.md` (mẫu `<FW>/templates/AUDIT-STATUS.md`); báo cáo: `docs/ops/AUDIT-REPORT-<ngày>.md` (mẫu `<FW>/templates/AUDIT-REPORT.md`).
+Sổ máy đọc: `docs/ops/AUDIT-STATUS.md` (mẫu `<FW>/templates/AUDIT-STATUS.md`), hàng cũ ở `AUDIT-STATUS-ARCHIVE.md` cạnh nó; báo cáo: `docs/ops/AUDIT-REPORT-<ngày>.md` (mẫu `<FW>/templates/AUDIT-REPORT.md`).
 
 ## 0. Chọn chế độ
 - Chưa có `AUDIT-STATUS.md` hoặc người dùng nói `full` → quét toàn bộ.

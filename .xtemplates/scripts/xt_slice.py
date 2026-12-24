@@ -142,11 +142,11 @@ def pr_slice(core: ModuleType, base: Path, n: str) -> str | None:
     return current
 
 
-def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc) -> None:
+def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc, preview: bool = False) -> None:
     """`pr next`: sự kiện `pr` lần đầu thấy PR rồi mỗi lần verdict hay `mergeable` đổi (`mergeable` nuôi
     `ever_conflicted_pr_rate`); `merged` một lần khi PR đã merge. Lát = `pr_slice` (lát của sự kiện `pr` đầu của PR)."""
     n = str(d.get("pr") or pr.get("number") or "")
-    if not n:
+    if preview or not n:  # `--pr-json`: chỉ xem trước, sổ chỉ nối thêm không nhận ảnh chụp (AUD-HAR-626)
         return
     mine = [ev for ev in events(core, base) if ev["ref"] == n and ev["kind"] in ("pr", "review", "merged")]
     sid = pr_slice(core, base, n)
@@ -168,6 +168,14 @@ def _serving(core: ModuleType, base: Path, receipt: Doc) -> bool:
 
 
 def on_deploy(core: ModuleType, base: Path, receipt: Doc) -> None:
+    """Ghi sổ sau khi đã triển khai: lỗi I/O chỉ cảnh báo, không đổi kết quả của `deploy` (AUD-HAR-643)."""
+    try:
+        _record_deploy(core, base, receipt)
+    except OSError as exc:
+        print(f"⚠ không ghi sổ lát sau deploy ({exc})", file=sys.stderr)
+
+
+def _record_deploy(core: ModuleType, base: Path, receipt: Doc) -> None:
     """Receipt `deploy`: `artefact` khi lệnh triển khai đã chạy (quay lui chủ động không phải bản mới; cùng digest cùng
     lát không ghi lại), `deployed` khi bản phục vụ khớp. Lát = lát có `merged` trùng HEAD của bản dựng, không thì lát của
     task có bằng chứng mới nhất."""

@@ -1,7 +1,7 @@
 ---
 title: Chọn skill chuyên môn theo nhiệm vụ toàn khung
 kind: index
-updated: 2026-12-08
+updated: 2026-12-23
 ---
 
 # Catalog skill toàn khung
@@ -12,6 +12,33 @@ Tổng 58 entrypoint, gồm 24 thiết kế/frontend/UX (xem [catalog UI/UX](06-
 - Thân skill là workflow ngắn; đọc module liên quan khi cần. Không chèn toàn catalog vào context mọi lần, không tự cài tool/SDK, không tạo pipeline bắt buộc hoặc đổi reviewer/gate.
 - Khi thiếu năng lực hoặc tool không có, nghiên cứu nguồn sống và xác minh công cụ/quyền trước khi dùng. Không coi catalog là bảo chứng chất lượng hay tuân thủ.
 - /research tìm nguồn/quyết định công nghệ; /adr ghi quyết định có ảnh hưởng kiến trúc; /debug xử lý lỗi có tái hiện; /tdd giữ vòng đỏ-xanh; /gate và chính sách PR giữ kiểm chứng/phát hành. Specialist không thay thế các skill nền này.
+
+## Mô tả skill khi cài
+
+Claude Code cắt bớt mô tả khi bảng skill vượt ngân sách (1 % cửa sổ ngữ cảnh). Vì vậy bản cài mới chỉ giữ mô tả cho hàng "mọi dự án" và hàng của hồ sơ dự án (theo gói, không thì theo `BLUEPRINT.md`); skill còn lại vẫn cài đủ và gọi được, nhưng bảng chỉ ghi tên (`skillOverrides` = `name-only` trong `.claude/settings.json`; [tài liệu chính thức](https://code.claude.com/docs/en/skills.md), đọc 2026-12-23).
+
+| Hồ sơ | Skill giữ mô tả |
+|---|---|
+| mọi dự án | `factory`, `autopilot`, `complete`, `optimize`, `blueprint`, `gate`, `research`, `audit`, `review`, `adr`, `handover`, `debug`, `tdd`, `upgrade`, `migrate-db`, `incident` |
+| `web-app` | `ui-design`, `ui-verify`, `api-contract` |
+| `static-site` | `ui-design`, `ui-verify` |
+| `mobile-app` | `ui-mobile`, `ui-swiftui`, `ui-material3`, `ui-verify` |
+| `desktop-app` | `ui-design`, `ui-swiftui`, `ui-verify` |
+| `api-service` | `api-contract`, `identity-access`, `data-integrity` |
+| `cli-tool` | `tech-docs`, `test-design` |
+| `library-sdk` | `api-contract`, `tech-docs`, `test-design` |
+| `data-ml` | `data-pipeline`, `agent-eval` |
+| `ai-agent` | `agent-eval`, `mcp-tools`, `rag-engineering` |
+| `agentic-system` | `agent-eval`, `mcp-tools`, `durable-workflow` |
+| `game` | `ui-design`, `ui-motion` |
+| `blockchain` | `threat-model`, `supply-chain` |
+| `embedded-iot` | `threat-model`, `supply-chain` |
+| `monorepo` | `architecture-design`, `platform-delivery` |
+
+- Đổi: sửa `skillOverrides` (bỏ mục là bật lại mô tả) hoặc dùng `/skills`. Cài lại không ghi đè lựa chọn đã có; chỉ skill mới của bản khung được thêm ở dạng tên.
+- Dự án cài trước bản này không đổi gì khi nâng: trình cài in một dòng kèm lệnh. Muốn bật: `python3 <bản khung>/scripts/xt_skill_listing.py <dự-án>`; `--measure` đo cỡ bảng, `--help` có cách đo skill có tự kích hoạt.
+- Ghép blueprint hay đổi hồ sơ sau khi cài không tự mở lại mô tả (lệnh trên chỉ thêm, không gỡ mục đã có): bỏ mục của skill cần dùng khỏi `skillOverrides`.
+- Công cụ khác: khung không đặt gì; khoá này chỉ Claude Code đọc.
 
 ## Sản phẩm và kiến trúc
 

@@ -61,7 +61,9 @@ def _tracked(folder: str) -> list[Path]:
     """Tệp thường do git theo dõi trong `folder` (đường dẫn ghép với `folder`); tệp đã xoá khỏi cây làm việc, liên kết
     và submodule bị bỏ."""
     try:
-        done = subprocess.run(["git", "-C", folder, "ls-files", "-z"], capture_output=True, check=False)
+        done = subprocess.run(["git", "-C", folder, "ls-files", "-z"], capture_output=True, check=False, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise CheckError(f"{folder}: git quá {exc.timeout:g} s — không đánh giá được") from exc
     except OSError as exc:
         raise CheckError(f"{folder}: không chạy được git ({exc.strerror}) — không đánh giá được") from exc
     if done.returncode != 0:

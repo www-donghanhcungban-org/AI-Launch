@@ -4,7 +4,7 @@ kind: profile
 slug: data-ml
 prefix: PRF-DATA
 modules: [04-standards/*, 05-architecture/*, 08-backend/*, 09-database/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 13-ai-engineering/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-11-04
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Data pipeline / ML system
@@ -43,7 +43,7 @@ Phiên bản xác minh **2026-10-13** (PyPI/endoflife.date) — **xác minh lạ
 
 | Thành phần | Mặc định | Phiên bản (xác minh 2026-10-13) | Thay thế + điều kiện |
 |---|---|---|---|
-| Ngôn ngữ | Python | 3.14.8 (3.15.0 ra 2026-10-09 — chờ vá; kiểm tương thích wheel ML) | Scala/Java khi đã có Spark; SQL thuần qua dbt |
+| Ngôn ngữ | Python | Nhánh theo [`runtime-versions.json`](../runtime-versions.json); kiểm tương thích wheel ML | Scala/Java khi đã có Spark; SQL thuần qua dbt |
 | Gói/lint | uv + ruff | uv 0.13.0 · ruff 0.17.0 (2026-10-09) | — |
 | DataFrame | Polars (hiệu năng) · pandas (hệ sinh thái) | polars 2.0.0 (2026-10-06 — bản `x.0.0`, né cho production tới bản vá) | Spark/Dask khi vượt bộ nhớ một máy |
 | Biến đổi SQL | dbt-core | 1.12.5 (2026-09-15); 2.0.0rc8 **pre-release**, chưa dùng production | SQLMesh |

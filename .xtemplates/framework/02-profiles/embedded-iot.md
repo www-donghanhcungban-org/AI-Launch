@@ -4,7 +4,7 @@ kind: profile
 slug: embedded-iot
 prefix: PRF-IOT
 modules: [04-standards/*, 05-architecture/*, 08-backend/*, 09-database/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-10-13
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Nhúng / IoT / firmware
@@ -67,7 +67,7 @@ Phiên bản xác minh **2026-10-13** — **xác minh lại trước khi dùng**
 - [ ] `PRF-IOT-006` **MUST** Giao tiếp mạng: TLS 1.2+/DTLS, xác thực chứng chỉ server, **mutual auth** thiết bị↔cloud bằng cert theo thiết bị; thu hồi được từng thiết bị. → Kiểm: test MITM với cert tự ký → kết nối thất bại; test cert thiết bị bị thu hồi → cloud từ chối. · Nguồn: ETSI 5.5 (communicate securely)
 - [ ] `PRF-IOT-007` **MUST** Watchdog phần cứng bật, mọi task quan trọng "feed" có điều kiện (không feed trong ngắt vô điều kiện); brown-out detect; lỗi không phục hồi → **trạng thái an toàn** (đầu ra về mức an toàn) rồi reset, lý do reset được ghi. → Kiểm: test treo một task → reset trong ≤ timeout, reset reason = watchdog trong log; test cắt điện dần → không ghi flash hỏng.
 - [ ] `PRF-IOT-008` **MUST** Thiết bị mất kết nối cloud vẫn **an toàn và dùng được cơ bản**: chức năng an toàn không phụ thuộc cloud; hết hạn token không làm thiết bị "chết"; operator quan sát và dừng được khi có điều khiển từ xa/AI. → Kiểm: test cắt mạng 24 giờ → chức năng cục bộ hoạt động, không reboot loop; nút/lệnh dừng cục bộ ưu tiên hơn lệnh từ xa (test). · Nguồn: Anthropic Usage Policy 2026 (phần cứng vật lý — hiệu lực 2026-11-12) khi có AI điều khiển
-- [ ] `PRF-IOT-009` **MUST** Code C/C++ theo MISRA C:2023/2025 hoặc SEI CERT C qua công cụ: 0 vi phạm Mandatory/Required (MISRA) hoặc rule L1 (CERT) chưa xử lý; mỗi deviation có hồ sơ lý do. → Kiểm: CI `cppcheck --addon=misra --error-exitcode=1` hoặc `clang-tidy -checks=cert-*` exit 0; file `deviations.md` có ID rule + lý do + người duyệt. · Nguồn: MISRA C:2025 (misra.org.uk); SEI CERT C (2016 Edition)
+- [ ] `PRF-IOT-009` **MUST** Code C/C++ theo MISRA C:2023/2025 hoặc SEI CERT C qua công cụ: 0 vi phạm Mandatory/Required (MISRA) hoặc rule L1 (CERT) chưa xử lý; mỗi deviation có hồ sơ lý do. → Kiểm: CI `cppcheck --addon=misra --error-exitcode=1` hoặc `clang-tidy -checks='-*,cert-*' -warnings-as-errors='cert-*'` exit 0; file `deviations.md` có ID rule + lý do + người duyệt. · Nguồn: MISRA C:2025 (misra.org.uk); SEI CERT C (2016 Edition)
 - [ ] `PRF-IOT-010` **MUST** Build nghiêm: `-Wall -Wextra -Werror` (hoặc tương đương), phân tích stack (`-fstack-usage`) có ngân sách từng task, không cấp phát động sau khởi tạo (hoặc có giới hạn và test), kích thước flash/RAM có ngân sách. → Kiểm: build fail khi warning; báo cáo stack usage ≤ ngân sách; `size` của image ≤ ngân sách ghi trong CI; lint cấm `malloc` ngoài init.
 - [ ] `PRF-IOT-011` **MUST** Kim tự tháp test: unit trên host (logic tách HAL) + mô phỏng (Renode/QEMU) trong CI mỗi PR + **HIL trên board thật** nightly cho luồng quan trọng (boot, OTA, giao tiếp, nguồn). → Kiểm: 3 job CI `unit`, `sim`, `hil` có artifact log; HIL chạy trên runner có board, kết quả theo commit (chi tiến lược → [`../14-testing-quality/test-strategy.md`](../14-testing-quality/test-strategy.md)).
 - [ ] `PRF-IOT-012` **MUST** Điện năng: ngân sách dòng điện theo chế độ (sleep/idle/active/radio) và thời lượng pin ghi trong `PROJECT.md`; đo mỗi release trên board. → Kiểm: báo cáo đo (power profiler) đính kèm release, lệch > ngưỡng → fail.

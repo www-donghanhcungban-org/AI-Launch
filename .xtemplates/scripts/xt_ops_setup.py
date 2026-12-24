@@ -51,6 +51,7 @@ class Core(Protocol):
 
 OK, MISSING, UNKNOWN, SKIP, OPTIONAL = "đạt", "thiếu", "không đọc được", "không áp dụng", "tuỳ chọn"
 BLOCKS = (MISSING, UNKNOWN)
+ADVISORY = ("secret-jobs", "ruleset-drift")  # chỉ báo: không đọc được thì nói rõ nhưng không đổi mã thoát
 LOCAL_ITEMS = ("human-musts", "deferred", "prod-switch")
 REMOTE_ITEMS = (
     "repo",
@@ -64,6 +65,8 @@ REMOTE_ITEMS = (
     "security-updates",
     "repo-about",
     "field-workflow",
+    "secret-jobs",
+    "ruleset-drift",
 )
 RULESET_FILES = {"main.json": "branch", "tags.json": "tag", "tags-create.json": "tag"}
 TAG_CONDITIONS = {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}
@@ -355,6 +358,229 @@ def field_workflow_status(origin: Origin) -> str:
     return state(any(str(e.get("name", "")).lower() == "xt-field-read" for e in envs))
 
 
+SECRET_EXPR = re.compile(r"\$\{\{(.*?)\}\}", re.S)
+SECRET_REF = re.compile(r"\bsecrets\b(?:\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)|\s*\[\s*'([^']*)'\s*\])?")
+ANCHOR = re.compile(r"^(\s*)(?:-\s+|[\w.-]+:\s+)&([\w-]+)")
+ALIAS = re.compile(r"^\s*(?:-\s+|[\w.-]+:\s+)\*([\w-]+)\s*$")
+ALL_SECRETS = "mọi khoá"
+# `#` mở chú thích khi đứng đầu hoặc sau khoảng trắng và nằm ngoài chuỗi trong nháy.
+COMMENT = re.compile(r"""^((?:"[^"]*"|'[^']*'|(?<=\S)#|[^"'#])*)(?<!\S)#.*$""")
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _nested(lines: list[str], start: int) -> list[str]:
+    """Các dòng thụt sâu hơn dòng `start`."""
+    block = []
+    for line in lines[start + 1 :]:
+        if _indent(line) <= _indent(lines[start]):
+            break
+        block.append(line)
+    return block
+
+
+def _yaml_lines(text: str) -> list[str]:
+    """Bỏ dòng trống và chú thích YAML (không phải bộ đọc YAML đầy đủ: chỉ đủ để chia job theo thụt lề)."""
+    bare = (COMMENT.sub(r"\1", line).rstrip() for line in text.splitlines())
+    return [line for line in bare if line]
+
+
+def _workflow_jobs(lines: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """(dòng ngoài khối `jobs:`, thân từng job)."""
+    if "jobs:" not in lines:
+        return lines, {}
+    start = lines.index("jobs:")
+    body = _nested(lines, start)
+    jobs: dict[str, list[str]] = {}
+    for number, line in enumerate(body):
+        name = re.fullmatch(r"\s*['\"]?([\w-]+)['\"]?:(?:\s.*)?", line)
+        if name and _indent(line) == _indent(body[0]):
+            jobs[name[1]] = [line, *_nested(body, number)]
+    return lines[:start] + lines[start + 1 + len(body) :], jobs
+
+
+def _secret_names(lines: list[str]) -> set[str]:
+    names = set()
+    for expression in SECRET_EXPR.findall("\n".join(lines)):
+        for dotted, quoted in SECRET_REF.findall(expression):
+            names.add(dotted or quoted or ALL_SECRETS)
+    if any(re.fullmatch(r"\s*secrets:\s*inherit", line) for line in lines):
+        names.add(ALL_SECRETS)
+    return {name for name in names if name.upper() != "GITHUB_TOKEN"}
+
+
+def _expanded(job: list[str], lines: list[str]) -> list[str]:
+    """Thân job kèm khối của các anchor nó gọi lại bằng alias: khoá trong bước dùng lại cũng là khoá của job."""
+    anchors = {m[2]: [line, *_nested(lines, n)] for n, line in enumerate(lines) if (m := ANCHOR.match(line))}
+    return job + [part for line in job if (m := ALIAS.match(line)) for part in anchors.get(m[1], [])]
+
+
+def _job_environment(job: list[str]) -> str | None:
+    """Tên environment của job; None khi không khai; chuỗi rỗng khi khai mà không đọc được tên tĩnh."""
+    if len(job) < 2:
+        return None
+    for number, line in enumerate(job):
+        if _indent(line) != _indent(job[1]) or not line.strip().startswith("environment:"):
+            continue
+        value = line.split(":", 1)[1].strip()
+        if not value:
+            value = next((part for part in _nested(job, number) if part.strip().startswith("name:")), "")
+            value = value.partition(":")[2].strip()
+        elif value.startswith("{"):
+            found = re.search(r"\bname:\s*([^,}]+)", value)
+            value = found[1].strip() if found else ""
+        return "" if "${{" in value else value.strip("'\"")
+    return None
+
+
+def _job_finding(origin: Origin, label: str, names: set[str], env: str | None) -> tuple[str | None, str | None]:
+    """(việc cần báo, điều không đọc được) của một job có dùng khoá."""
+    if env is None:
+        return f"{label}: dùng {', '.join(sorted(names))} mà không khai environment:", None
+    doc = origin.get(f"environments/{quote(env, safe='')}") if env else None
+    if not isinstance(doc, dict) or "deployment_branch_policy" not in doc:
+        return None, f"{label}: không đọc được giới hạn nhánh của environment"
+    if doc["deployment_branch_policy"] is None:
+        return f"{label}: environment {env} không giới hạn nhánh", None
+    return None, None
+
+
+def _config_files(origin: Origin, folder: str, suffixes: tuple[str, ...]) -> dict[str, str | None] | None:
+    """Tệp trong `folder` ở commit của nhánh chính; {} khi chắc là không có, None khi không biết."""
+    if not origin.has_origin:
+        return {}
+    listing = origin.get(f"contents/{folder}?ref={origin.sha}") if origin.sha else None
+    if not isinstance(listing, list):
+        return None if origin.sha is None or (origin.base / folder).is_dir() else {}
+    names = sorted(str(field(item, "name", "")) for item in listing)
+    return {n: origin.file(f"{folder}/{n}", repo_root=True) for n in names if n.endswith(suffixes)}
+
+
+def _report(name: str, found: list[str], unread: list[str], checked: bool, why: str, action: str, verify: str) -> Doc:
+    """Phát hiện là việc chủ dự án quyết (không chặn); không đọc được thì nói không biết, không bao giờ nói đạt."""
+    status = UNKNOWN if unread else OPTIONAL if found else OK if checked else SKIP
+    detail = "; ".join([*unread, *found])
+    return row(name, status, why, detail or action, verify, changes=found)
+
+
+def secret_jobs_item(origin: Origin) -> Doc:
+    """R-46: job dùng khoá ngoài GITHUB_TOKEN phải gắn environment có giới hạn nhánh."""
+    files = _config_files(origin, ".github/workflows", (".yml", ".yaml"))
+    unread = ["không đọc được danh sách workflow"] if files is None else []
+    found: list[str] = []
+    checked = False
+    for name, text in (files or {}).items():
+        if text is None:
+            unread.append(f"{name}: không đọc được")
+            continue
+        lines = _yaml_lines(text)
+        outside, jobs = _workflow_jobs(lines)
+        if not jobs and _secret_names(lines):
+            unread.append(f"{name}: có dùng khoá nhưng không tách được job")
+        shared = _secret_names(outside)
+        for job, body in jobs.items():
+            names = shared | _secret_names(_expanded(body, lines))
+            if not names:
+                continue
+            checked = True
+            finding, unknown = _job_finding(origin, f"{name} · job {job}", names, _job_environment(body))
+            found += [finding] if finding else []
+            unread += [unknown] if unknown else []
+    return _report(
+        "secret-jobs",
+        found,
+        unread,
+        checked,
+        "Khoá ở mức repo đọc được từ workflow của mọi nhánh.",
+        "Đặt khoá trong environment giới hạn nhánh và khai environment: ở job dùng nó.",
+        "GET contents/.github/workflows, environments/<tên>",
+    )
+
+
+RULESET_KEYS = ("name", "target", "enforcement", "conditions", "rules", "bypass_actors")
+
+
+def _canonical(value: Any) -> Any:
+    return sorted(value, key=lambda item: json.dumps(item, sort_keys=True)) if isinstance(value, list) else value
+
+
+def _compact(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _rule_types(spec: Any) -> list[str]:
+    rules = field(spec, "rules")
+    return sorted(str(field(rule, "type")) for rule in rules) if isinstance(rules, list) else []
+
+
+def _live_twin(origin: Origin, listing: list[Doc], spec: Doc) -> tuple[list[Doc] | None, str]:
+    """Ruleset đang chạy ứng với tệp: cùng tên và đích; lệch tên thì cùng đích và cùng bộ loại luật. None: không đọc được."""
+    target_type = spec.get("target")
+    peers = [i for i in listing if i.get("target") == target_type and i.get("source_type") != "Organization"]
+    named = [i for i in peers if i.get("name") == spec.get("name")]
+    if len(named) == 1:
+        return named, ""
+    details = [(i, origin.get(f"rulesets/{i.get('id')}")) for i in peers]
+    if any(not isinstance(doc, dict) for _, doc in details):
+        return None, ""
+    alike = [i for i, doc in details if _rule_types(doc) == _rule_types(spec)]
+    return alike, f"không có đúng một ruleset đang chạy ứng với tên {spec.get('name')!r} ({len(alike)})"
+
+
+def _ruleset_diff(origin: Origin, listing: list[Doc], name: str, raw: str | None) -> tuple[list[str], list[str], Any]:
+    """(khác biệt, điều không đọc được, id ruleset đang chạy đã ghép) của một tệp ruleset."""
+    try:
+        spec = json.loads(raw) if raw is not None else None
+    except ValueError:
+        spec = None
+    if not isinstance(spec, dict):
+        return [], [f"{name}: không đọc được tệp"], None
+    twins, why = _live_twin(origin, listing, spec)
+    if twins is not None and len(twins) != 1:
+        return [f"{name}: {why}"], [], None
+    live = origin.get(f"rulesets/{twins[0].get('id')}") if twins else None
+    if not twins or not isinstance(live, dict) or any(key not in live for key in RULESET_KEYS):
+        return [], [f"{name}: không đọc đủ ruleset đang chạy (bypass_actors cần quyền quản trị)"], None
+    diff = [
+        f"{name}: {key} lệch — tệp {_compact(spec.get(key))}, đang chạy {_compact(live[key])}"
+        for key in RULESET_KEYS
+        if _canonical(spec.get(key)) != _canonical(live[key])
+    ]
+    return diff, [], twins[0].get("id")
+
+
+def ruleset_drift_item(origin: Origin) -> Doc:
+    """R-48: mọi `.github/rulesets/*.json` so với ruleset đang chạy, và ngược lại."""
+    files = _config_files(origin, ".github/rulesets", (".json",))
+    listing = origin.pages("rulesets") if files else None
+    unread = ["không đọc được tệp hay ruleset đang chạy"] if files is None or (files and listing is None) else []
+    found: list[str] = []
+    if listing is not None:
+        matched = []
+        for name, raw in (files or {}).items():
+            diff, unknown, identifier = _ruleset_diff(origin, listing, name, raw)
+            found += diff
+            unread += unknown
+            matched.append(identifier)
+        if not unread:
+            found += [
+                f"đang chạy {live.get('name')!r} ({live.get('target')}) nhưng không tệp nào khai"
+                for live in listing
+                if live.get("source_type") != "Organization" and live.get("id") not in matched
+            ]
+    return _report(
+        "ruleset-drift",
+        found,
+        unread,
+        bool(files),
+        "Tệp ruleset là bản để áp lại; lệch thì áp lại sẽ đổi bảo vệ đang chạy.",
+        "Sửa tệp hoặc ruleset cho khớp.",
+        "GET contents/.github/rulesets, rulesets/<id>",
+    )
+
+
 def budget_valid(cfg: dict[str, str]) -> bool:
     try:
         amount = float(cfg.get("worker_budget_usd", ""))
@@ -531,6 +757,8 @@ def remote_items(origin: Origin, only: str | None = None) -> list[Doc]:
             "Tạo environment xt-field-read trong Settings → Environments.",
             "GET environments",
         ),
+        "secret-jobs": lambda: secret_jobs_item(origin),
+        "ruleset-drift": lambda: ruleset_drift_item(origin),
     }
     return [make() for name, make in makers.items() if only is None or only == name]
 
@@ -558,17 +786,23 @@ def inventory(core: Core, base: Path, only: str | None = None) -> Doc:
     }
 
 
+def blocking(item: Doc) -> bool:
+    return item["status"] in BLOCKS and item["id"] not in ADVISORY
+
+
 def markdown(doc: Doc) -> str:
     states = {"unreadable": "không đọc được", "not_checked": "không kiểm ở --only"}
     dev = doc["dev"]["digest"] or states.get(doc["dev"]["state"], "chưa có")
     lines = [f"# Thiết lập một lần — bản dev: {dev}", ""]
-    todo = [i for i in doc["items"] if i["status"] in BLOCKS or i["id"] == doc.get("only")]
+    todo = [i for i in doc["items"] if blocking(i) or i["id"] == doc.get("only")]
     if todo:
         lines.extend(["| Mục | Trạng thái | Vì sao | Việc cần làm | Máy kiểm |", "|---|---|---|---|---|"])
         lines.extend(f"| {i['id']} | {i['status']} | {i['reason']} | {i['action']} | {i['verify']} |" for i in todo)
     else:
         lines.append("Không còn việc thiết lập bắt buộc.")
     optional = [change for item in doc["items"] if item["status"] == OPTIONAL for change in item["changes"]]
+    unread = [i for i in doc["items"] if i["status"] == UNKNOWN and i["id"] in ADVISORY]
+    optional += [f"{i['id']}: {i['status']} — {i['action']}" for i in unread]
     if optional:
         lines.extend(["", "## Tuỳ chọn — chủ dự án quyết", ""])
         lines.extend(f"- {change}" for change in optional)
@@ -640,4 +874,4 @@ def command(core: Core, args: argparse.Namespace) -> int:
     if out:
         core.write_atomic(out, markdown(doc), keep_mode=True)
     print(json.dumps(doc, ensure_ascii=False) if args.json else owner_script(doc) if args.script else markdown(doc))
-    return int(doc["dev"]["state"] == "unreadable" or any(i["status"] in BLOCKS for i in doc["items"]))
+    return int(doc["dev"]["state"] == "unreadable" or any(map(blocking, doc["items"])))

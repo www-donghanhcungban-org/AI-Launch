@@ -31,7 +31,8 @@ Prototype chức năng vẫn thuộc `/ui-design`; không nạp cả catalog met
 4. Với UI mới hoặc thay định hướng: phác **2–3 phương án nhẹ** theo
    `<FW>/templates/DESIGN-OPTIONS.md`, dùng cùng tác vụ, nội dung và trạng thái.
    So sánh cấu trúc thông tin/bố cục/cách thao tác; không dựng nhiều app hoàn chỉnh chỉ để chọn màu.
-   Chọn một hướng bằng tiêu chí brief. Sửa nhỏ chỉ cần ghi lựa chọn tại vùng đổi.
+   Chọn một hướng bằng tiêu chí brief. Tham khảo dòng ngành, chuyển động và điều kiện kiểm ở
+   `<FW>/06-design-ux/industry-taste.md`. Sửa nhỏ chỉ cần ghi lựa chọn tại vùng đổi.
 5. Làm rõ thứ bậc chữ, nhịp khoảng cách, mật độ, điểm nhấn và vai trò hình ảnh bằng nội dung thật.
    Màn vận hành ưu tiên thao tác và khả năng quét; trang đọc ưu tiên hiểu; marketing ưu tiên quyết định.
    Giữ hệ token và component của dự án; thay đổi hệ thống chỉ trong phạm vi được giao.

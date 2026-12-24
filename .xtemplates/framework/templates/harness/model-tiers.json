@@ -42,11 +42,13 @@
  "prices": {
   "note": "Giá API theo lớp cho sổ lát (SPEC-slice-ledger §2.9, T-5502). Mỗi dải là 5 số USD/MTok theo thứ tự `order`; `long` áp khi prompt của lượt (vào + đọc + ghi cache) vượt `long_over` token. Chỉ khớp ID nguyên văn; model ngoài bảng là unknown. Thêm giá: đọc trang giá chính thức, đủ năm lớp, đổi as_of và source.",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "as_of": "2026-12-11",
+  "as_of": "2026-12-23",
   "order": ["in", "cw5", "cw1h", "cr", "out"],
   "models": {
    "claude-fable-5-2": {"std": [8, 10, 16, 0.2, 40]},
+   "claude-opus-5-6": {"std": [4, 5, 8, 0.2, 20]},
    "claude-opus-5-5": {"std": [4, 5, 8, 0.2, 20]},
+   "claude-sonnet-5-6": {"std": [2, 2.5, 4, 0.1, 10]},
    "claude-sonnet-5-5": {"std": [2, 2.5, 4, 0.1, 10]},
    "claude-haiku-5-5": {"std": [0.1, 0.125, 0.2, 0.01, 0.5], "long": [0.5, 0.625, 1, 0.05, 2.5], "long_over": 100000},
    "claude-fable-5-1": {"std": [10, 12.5, 20, 0.25, 50]},

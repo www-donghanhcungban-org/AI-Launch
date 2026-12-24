@@ -3,7 +3,7 @@ title: Phụ thuộc: lockfile, cập nhật, license, lỗ hổng
 kind: baseline
 prefix: BASE-DEP
 applies_to: [all]
-updated: 2026-12-06
+updated: 2026-12-23
 ---
 
 # Phụ thuộc: lockfile, cập nhật, license, lỗ hổng
@@ -37,7 +37,7 @@ updated: 2026-12-06
 
 - [ ] `BASE-DEP-001` **MUST** Mọi phụ thuộc khai báo trong manifest (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) và **lockfile được commit** (`package-lock.json`/`pnpm-lock.yaml`, `uv.lock`/`requirements.txt` có hash, `go.sum`, `Cargo.lock`, `packages.lock.json`). → Kiểm: `git ls-files` có lockfile; `.gitignore` không chứa lockfile; CI đỏ nếu thiếu. · Nguồn: 12-factor II
 - [ ] `BASE-DEP-002` **MUST** CI và build sản phẩm cài **đóng băng** từ lockfile; manifest lệch lockfile → thất bại, không tự sửa lockfile. → Kiểm: workflow dùng `npm ci`/`--frozen-lockfile`/`--locked`/`--require-hashes`/`-mod=readonly`; test: sửa manifest không cập nhật lock → CI đỏ. · Nguồn: npm ci docs; pip secure installs; Go modules reference (`-mod=readonly`)
-- [ ] `BASE-DEP-003` **MUST** Runtime/ngôn ngữ dùng phiên bản còn **được hỗ trợ bảo mật** (Node 22/24 LTS, Python ≥ 3.11, Go hai bản mới nhất, .NET 8/10 LTS, Java LTS…) và được ghim trong file phiên bản; không phụ thuộc runtime cài sẵn. → Kiểm: `.nvmrc`/`.python-version`/`mise.toml`/`go.mod go` tồn tại; CI đối chiếu với `https://endoflife.date/api/<product>.json` (`eol` > hôm nay + 90 ngày) hằng tuần. · Nguồn: endoflife.date API; nodejs.org previous releases; devguide.python.org versions
+- [ ] `BASE-DEP-003` **MUST** Runtime/ngôn ngữ dùng phiên bản còn **được hỗ trợ bảo mật** (nhánh khuyến nghị và ngày hết hỗ trợ: [`runtime-versions.json`](../runtime-versions.json); nhánh khác còn được hỗ trợ vẫn hợp lệ) và được ghim trong file phiên bản; không phụ thuộc runtime cài sẵn. → Kiểm: `.nvmrc`/`.python-version`/`mise.toml`/`go.mod go` tồn tại; CI đối chiếu với `https://endoflife.date/api/<product>.json` (`eol` > hôm nay + 90 ngày) hằng tuần. · Nguồn: endoflife.date API; nodejs.org previous releases; devguide.python.org versions
 - [ ] `BASE-DEP-004` **MUST** Quét lỗ hổng phụ thuộc trong CI trên **mỗi PR** và **theo lịch** (ít nhất hằng tuần); mức high/critical chưa xử lý chặn merge; ngoại lệ ghi file có `cve`, `reason`, `approved_by`, `expires`. → Kiểm: `osv-scanner scan source -r . --config osv-scanner.toml` exit 0; file ngoại lệ không có mục quá hạn (script kiểm). · Nguồn: OWASP Vulnerable Dependency Management CS; OpenSSF Badge `vulnerabilities_fixed_60_days`
 - [ ] `BASE-DEP-005` **MUST** License của mọi phụ thuộc (kể cả transitive) được **biết** và nằm trong allowlist; gói không rõ license hoặc copyleft/không OSI phải có quyết định ghi lại trước khi dùng. → Kiểm: `license-checker`/`pip-licenses`/`go-licenses`/`cargo deny check licenses` với allowlist trong repo = 0 vi phạm; ngoại lệ ở `license-exceptions.json` có `approved_by`/`expires`. · Nguồn: [`../16-compliance-privacy/licensing-and-ip.md`](../16-compliance-privacy/licensing-and-ip.md); catalog 23 §2.5
 - [ ] `BASE-DEP-006` **MUST** Trước khi thêm phụ thuộc mới: kiểm repo không archive, có bảo trì trong 12 tháng, license hợp lệ, không bật telemetry gửi dữ liệu mặc định, có cách thay thế trong stdlib hay không; ghi một dòng lý do trong PR. → Kiểm: PR template có mục "Phụ thuộc mới: tên · license · lý do · thay thế đã xét"; CI so `git diff origin/<base> -- <lockfile>`, có gói mới mà mục "Phụ thuộc mới" trong mô tả PR trống → đỏ. · Nguồn: evidence-and-sources.md luật 7; catalog README §18, §21
@@ -93,7 +93,7 @@ Cảnh báo: Renovate AGPL-3.0 (chỉ ảnh hưởng khi sửa và phân phối 
 - Go Modules Reference (`-mod=readonly` mặc định từ Go 1.16, `go.sum`): <https://go.dev/ref/mod> — xác minh 2026-10-13
 - Dependabot `dependabot.yml` (groups, open-pull-requests-limit, cooldown): <https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file> — xác minh 2026-10-13
 - OWASP Cheat Sheet Series — Vulnerable Dependency Management: <https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html> — xác minh 2026-10-13
-- endoflife.date API (xác minh 2026-10-13): Node 22 EOL 2027-04-30, Node 24 EOL 2028-04-30, Node 26 LTS từ 2026-10-28 (<https://endoflife.date/api/nodejs.json>); Python 3.10 EOL 2026-10-01, 3.11 EOL 2027-10-31, 3.15 mới nhất (<https://endoflife.date/api/python.json>); Go 1.27/1.26 được hỗ trợ (<https://endoflife.date/api/go.json>); .NET 8 EOL 2026-11-10, .NET 10 LTS (<https://endoflife.date/api/dotnet.json>)
+- endoflife.date API (<https://endoflife.date/api/nodejs.json>, python, go, dotnet): ngày hết hỗ trợ của từng nhánh ở [`runtime-versions.json`](../runtime-versions.json).
 - Node.js previous releases (v24 Krypton, v22 Jod là LTS; v26 Current): <https://nodejs.org/en/about/previous-releases> — xác minh 2026-10-13; Python versions: <https://devguide.python.org/versions/> — xác minh 2026-10-13
 - OpenSSF Scorecard (Dependency-Update-Tool, Pinned-Dependencies, Vulnerabilities): <https://github.com/ossf/scorecard> — xác minh 2026-10-13
 - Phiên bản công cụ (xác minh 2026-10-13; OSV-Scanner, syft, pinact xác minh lại 2026-11-24): OSV-Scanner v2.7.1 (2026-11-09), syft v1.57.2 (2026-11-16), pinact v5.0.2 (2026-10-25), Renovate 44.155.1 (release page GitHub); pip-audit 2.10.1, uv 0.13.0 (PyPI); knip 6.41.0 (npm)

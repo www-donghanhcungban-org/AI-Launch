@@ -20,10 +20,10 @@ function stats(h, s) {
     h("div", { class: "card" }, h("div", { class: "num" }, String(s.reverts)), h("div", { class: "label" }, "Revert")));
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const list = h("section", null);
   const metric = h("section", null);
-  main.replaceChildren(h("h1", null, "PR"), h("h2", null, "PR đang mở"), list, h("h2", null, "Số đo"), metric);
+  fill(main, h("h1", null, "PR"), h("h2", null, "PR đang mở"), list, h("h2", null, "Số đo"), metric);
 
   async function loadPrs() {
     loading(list);
@@ -31,7 +31,7 @@ export async function render(main, { api, h, loading, empty, error }) {
       const d = await api("/api/prs");
       if (!d.available) return empty(list, "Không đọc được GitHub: " + d.reason + ". Các màn khác vẫn dùng được.");
       if (!d.prs.length) return empty(list, "Không có PR mở.");
-      list.replaceChildren(prTable(h, d.prs));
+      fill(list, prTable(h, d.prs));
     } catch (e) {
       error(list, e, loadPrs);
     }
@@ -42,7 +42,7 @@ export async function render(main, { api, h, loading, empty, error }) {
     try {
       const s = await api("/api/pr-stats?days=7");
       if (!s.available) return empty(metric, "Không có số đo: " + s.reason);
-      metric.replaceChildren(stats(h, s));
+      fill(metric, stats(h, s));
     } catch (e) {
       error(metric, e, loadStats);
     }

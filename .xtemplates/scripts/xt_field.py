@@ -182,6 +182,30 @@ def field_blobs(rows: str) -> list[tuple[str, str, str]]:
     return candidates
 
 
+def stamp(path: str) -> str:
+    """Giờ trong tên `FIELD-<ngày>[-<giờ>Z].json`; tên không có giờ → rỗng (cũ nhất trong ngày)."""
+    return Path(path).name[len("FIELD-YYYY-MM-DD") :].removesuffix(".json").strip("-Z")
+
+
+def newest_reports(git: Callable[..., str], candidates: list[tuple[str, str, str]]) -> list[tuple[str, str, Doc]]:
+    """Báo cáo đạt của ngày mới nhất, bỏ tệp hỏng cùng ngày. Tệp hỏng mới hơn (giờ trong tên) mọi tệp đạt → rỗng:
+    không dùng số cũ hơn thay cho lần xuất mới nhất."""
+    newest = max(v[0] for v in candidates)
+    good: list[tuple[str, str, Doc]] = []
+    broken = ""
+    for day, blob, path in candidates:
+        if day != newest:
+            continue
+        try:
+            doc, _ = normalize(read_field(git("cat-file", "blob", blob).encode()))
+            if doc["exported_at"][:10] != day:
+                raise ValueError
+            good.append((doc["exported_at"], path, doc))
+        except (ValueError, TypeError, OverflowError):
+            broken = max(broken, stamp(path))
+    return [] if good and broken > max(stamp(v[1]) for v in good) else good
+
+
 def committed_field(core: ModuleType, base: Path, plan: str) -> Doc:
     """Use committed default-branch blobs only. next-step stays offline."""
     git_env = core._go_git_env()
@@ -197,18 +221,9 @@ def committed_field(core: ModuleType, base: Path, plan: str) -> Doc:
     candidates = field_blobs(rows)
     if not candidates:
         return {}
-    newest = max(v[0] for v in candidates)
-    good = []
-    for day, blob, path in candidates:
-        if day != newest:
-            continue
-        try:
-            doc, _ = normalize(read_field(git("cat-file", "blob", blob).encode()))
-            if doc["exported_at"][:10] != day:
-                raise ValueError
-            good.append((doc["exported_at"], path, doc))
-        except (ValueError, TypeError, OverflowError):
-            return {}
+    good = newest_reports(git, candidates)
+    if not good:
+        return {}
     _, path, doc = max(good, key=lambda v: (timestamp(v[0]), v[1]))
     return uncovered(core, base, plan, path, doc)
 

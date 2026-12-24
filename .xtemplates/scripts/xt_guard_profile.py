@@ -358,7 +358,11 @@ def positive_int(text: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Đo chỉ đọc một tệp Python lớn (mặc định: guard của khung).")
+    p = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ví dụ:\n  python3 scripts/xt_guard_profile.py --top 10 --json\n\n"
+        "Đo chỉ đọc một tệp Python lớn (mặc định: guard của khung).",
+    )
     p.add_argument("--path", default=DEFAULT_PATH, help=f"tệp cần đo (mặc định {DEFAULT_PATH})")
     p.add_argument("--repeat", type=positive_int, default=DEFAULT_REPEAT, help="số lần đo thời gian compile")
     p.add_argument("--top", type=positive_int, default=DEFAULT_TOP, help="số hàng tối đa mỗi bảng")

@@ -1,52 +1,30 @@
 #!/usr/bin/env bash
-# pre-bash-guard.sh — PreToolUse hook (matcher: Bash). Ba việc, theo thứ tự:
+# pre-bash-guard.sh — PreToolUse hook (matcher: Bash|PowerShell). Ba việc, theo thứ tự:
 #  1) DENY lệnh phá huỷ / không đảo ngược và bật auto-merge của GitHub (`gh pr merge --auto`, ADR-0036) — deny chặn cả ở
 #     bypassPermissions.
 #  2) ASK (chỉ khi XT_GUARD_POLICY=strict; mặc định guard.py đổi ask nguy hiểm → deny, còn lại cho qua — ADR-0018) lệnh "hành động đối ngoại" (riêng `gh pr merge` qua `xt.py merge-check` → có thể ALLOW, ADR-0013), nới hàng rào, ghi file cổng/bí mật qua Bash (điểm dừng bắt buộc — 11-autonomous-loop).
 #  3) Khi là `git commit`: chạy cổng chất lượng qua dev-task.sh gate (gate-fast khi xt.yaml `commit_gate: fast`); đỏ → chặn (exit 2).
-# Phân tích lệnh ở guard.py; payload qua stdin. Guard hỏng: xem `broken` bên dưới.
+# Phân tích lệnh ở guard.py (nạp thêm "$(dirname "$0")/pwsh_plain.py", "$(dirname "$0")/guard_log.py"); payload qua stdin. Không xét được: `fence.sh`.
 set -uo pipefail
-. "$(dirname "$0")/_lib.sh"
-
-payload="$(cat)"
-# Lệnh merge/ghi GitHub trong payload (regex của bash, không cần grep/python3): `gh  pr merge`, `gh\tpr`, `gh pr -R o/r
-# merge` (AUD-SEC-031). JSON mã hoá tab thành `\t`.
-merge_re='gh([[:space:]]|\\t)+(pr([[:space:]]|\\t).*merge|api)'
-# `--disable-auto` (tắt auto-merge): auto-merge chỉ người bật được, máy phải tắt được (`pr next`/steward
-# `disable-auto-merge` — ADR-0036, LOOP-STOP-005) — không chặn kể cả khi guard vắng; `--auto` (bật) vẫn rơi vào chặn.
-# Chỉ đúng dạng `gh pr merge <số> --disable-auto` cả lệnh (chuỗi `--disable-auto` trong `--body` không tính — review #97).
-disable_re='"command"[[:space:]]*:[[:space:]]*"[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+[0-9]+[[:space:]]+--disable-auto[[:space:]]*"'
-merge_like() { [[ $payload =~ $merge_re ]] && ! [[ $payload =~ $disable_re ]]; }
-# Không có python3 thì guard không chạy (fail-open về luồng) — riêng merge/ghi GitHub: không kiểm được ngoại lệ cứng →
-# chặn (strict: hỏi), vì settings không còn luật ask cho `gh pr merge` (ADR-0013, ADR-0019; AUD-SEC-021/045). In JSON
-# bằng printf: _lib.sh cũng cần python3.
-if ! command -v python3 >/dev/null 2>&1; then
-  if merge_like; then
-    d=deny
-    [ "${XT_GUARD_POLICY:-}" = strict ] && d=ask
-    printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "'"$d"'", "permissionDecisionReason": "Khung cần xác nhận: không có python3 nên guard không kiểm được merge/ghi GitHub"}}'
-  fi
-  exit 0
-fi
-# Hàng rào bị gỡ → chặn mọi lệnh (strict: hỏi) trừ lệnh một dòng xem/khôi phục và tắt auto-merge (AUD-SEC-019/046/108):
-# guard.py vắng/không đọc được/rỗng, hoặc không nạp được. `main()` của guard tự bắt mọi lỗi lúc chạy (fail-open về luồng,
-# ADR-0002), nên không nạp được = file hỏng; không xét trạng thái git — agent tự đổi được (D-199, D-200).
-broken() {
-  cmd="$(json_field "$payload" tool_input.command)"
-  # Khôi phục CHỈ guard.py (`git checkout -- .`/`restore .` xoá thay đổi chưa commit mà guard lành chặn — review #282
-  # lượt 6); `scripts/install.py` là đối số đầu của python3 (không `-c …`); không cờ ghi file (`--output`) — review #97.
-  restore_re='^[[:space:]]*git[[:space:]]+(checkout([[:space:]]+HEAD)?[[:space:]]+--|restore)[[:space:]]+(\./)?\.claude/hooks/guard\.py[[:space:]]*$'
-  view_re='^[[:space:]]*(git[[:space:]]+(status|diff|log|show)|ls|cat|python3[[:space:]]+([^[:space:];&|`$<>-][^[:space:];&|`$<>]*/)?scripts/install\.py|gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+[0-9]+[[:space:]]+--disable-auto)([[:space:]][^;&|`$<>]*)?$'
-  [[ $cmd != *$'\n'* && $cmd != *--output* && ($cmd =~ $restore_re || $cmd =~ $view_re) ]] && exit 0
-  fence_closed "Khung cần xác nhận: .claude/hooks/guard.py $1 — hàng rào bị gỡ; khôi phục (git checkout -- .claude/hooks/guard.py hoặc install.py) rồi làm tiếp"
+fence() { # hàng rào không xét được: `fence.sh` quyết định rồi thoát (ADR-0185); tệp đó cũng thiếu thì chặn
+  . "$(dirname "$0")/fence.sh" && fence_down bash "$1"
+  echo "Hàng rào của khung hỏng và thiếu .claude/hooks/fence.sh nên lời gọi bị chặn — chạy lại install.py" >&2
+  exit 2
 }
+payload="$(cat)"
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
+command -v python3 >/dev/null 2>&1 || fence python
+# Không xét trạng thái git của guard.py: agent tự đổi được (D-199, D-200).
 g="$(dirname "$0")/guard.py"
-[ -f "$g" ] && [ -r "$g" ] && [ -s "$g" ] || broken "vắng/không đọc được/rỗng"
-if ! guard_fields bash <<<"$payload"; then # guard.py chết: merge/`gh api` chặn (AUD-HAR-040/SEC-045)
-  merge_like && fence_closed "Khung cần xác nhận: guard.py lỗi nên không kiểm được merge/ghi GitHub"
-  broken "không nạp được (file hỏng hoặc python3 không phải CPython 3.13 trở lên; có thể sửa bằng Edit)"
-fi
+[ -f "$g" ] && [ -r "$g" ] && [ -s "$g" ] || fence guard
+guard_fields bash <<<"$payload" || fence guard
+# `main()` của guard bắt mọi lỗi lúc xét và đặt cờ này: chưa đọc được lệnh thì không phải đã cho qua.
+[ "$XG_FAILED" = true ] && fence rules
 decision="$XG_DECISION"
+# `pwsh_plain.py` vắng hay hỏng chỉ làm guard chặn nhiều hơn (ADR-0184): nói ra, cả khi lệnh được qua.
+[ "$XG_PWSH_LOST" = true ] &&
+  warn "⚠️ Hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py, hoặc install.py . --force-harness (ghi đè mọi tệp harness)."
 [ "$decision" = "deny" ] && pretool_decision deny "$XG_REASON"
 
 gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (đã/chưa stage, file mới) là cấu hình cổng
@@ -54,7 +32,7 @@ gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (�
   # `.claude/hooks/guard.py` = hàng rào: nhiều test mở nó qua đường dẫn ghép mà test-select theo lớp không thấy (#678)
   while IFS= read -r f; do
     case "$f" in
-    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | scripts/dev-task.sh | \
+    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | .claude/hooks/pwsh_plain.py | .claude/hooks/guard_log.py | .claude/hooks/mcp_local.py | .claude/hooks/fence.sh | scripts/dev-task.sh | \
       .xtemplates/scripts/dev-task.sh | scripts/xt.py | .xtemplates/scripts/xt.py | ruff.toml | */ruff.toml | .ruff.toml | */.ruff.toml | pyproject.toml | \
       */pyproject.toml | .coveragerc | */.coveragerc | requirements*.txt | */requirements*.txt | \
       pytest.py | conftest.py | */conftest.py | pytest.ini | .pytest.ini | pytest.toml | .pytest.toml | tox.ini | \
@@ -171,11 +149,11 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
   # checkout chính thành repo khác và bỏ cổng.
   xroot="$(phys "$XT_ROOT")" || {
     xroot="$XT_ROOT"
-    echo "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+    warn "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy."
   }
   if [ -n "$top" ]; then
     ptop="$(phys "$top")" && top="$ptop" ||
-      echo "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+      warn "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy."
   fi
   # Worktree của CHÍNH repo (`.claude/worktrees/<tên>` dưới gốc, hay ngoài gốc; cả checkout chính khi phiên mở trong
   # worktree) là mã của dự án, không phải repo khác → cổng chạy trên CHÍNH worktree: tệp đổi, xt.yaml, `commit_gate`,
@@ -194,7 +172,7 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
     # Không xác định được mà trông như worktree (`.git` là TỆP): luật cũ (không chạy cổng) — nói ra, không lặng lẽ bỏ
     # cổng; không chặn (fail-open về luồng, ADR-0002).
     if [ "$wrc" = 2 ] && [ -f "$top/.git" ]; then
-      echo "⚠️ Không xác định được $top có phải worktree của chính dự án không (git không trả lời) — cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) ở đó trước khi đẩy." >&2
+      warn "⚠️ Không xác định được $top có phải worktree của chính dự án không (git không trả lời) — cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) ở đó trước khi đẩy."
     fi
     case "$top/" in
     "$xroot"/*)
@@ -280,4 +258,4 @@ fi
 [ "$decision" = "ask" ] && pretool_decision ask "$XG_REASON"
 # allow chỉ do guard.py trả cho `gh pr merge` đứng một mình đã qua `xt.py merge-check` (ADR-0013).
 [ "$decision" = "allow" ] && pretool_decision allow "$XG_REASON"
-exit 0
+pretool_pass

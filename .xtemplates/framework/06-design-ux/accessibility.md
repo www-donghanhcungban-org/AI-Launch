@@ -3,7 +3,7 @@ title: Tiếp cận (a11y) theo WCAG 2.2 AA và nền tảng mobile
 kind: module
 prefix: UX-A11Y
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-12-07
+updated: 2026-12-23
 ---
 
 # Tiếp cận (a11y) theo WCAG 2.2 AA và nền tảng mobile
@@ -87,7 +87,7 @@ updated: 2026-12-07
 |---|---|---|---|
 | `@axe-core/playwright` 4.13.0 (MPL-2.0) | `new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']).analyze()` sau mỗi bước E2E | CI E2E (desktop + mobile) | `violations = []` |
 | Biome 2.5.15 nhóm `a11y` (MIT/Apache-2.0) hoặc `eslint-plugin-jsx-a11y` 6.10.2 (MIT) | `biome lint` / `eslint .` | pre-commit + CI | 0 lỗi, 0 cảnh báo |
-| Lighthouse 13.5.0 category `accessibility` qua `@lhci/cli` 0.15.1 (Apache-2.0) | `lhci autorun` với `categories:accessibility minScore 0.9` | CI (PR) | ≥ 0.9 (bổ trợ, không thay axe) |
+| Lighthouse category `accessibility` qua `@lhci/cli` 0.18.0 (Apache-2.0) | `lhci autorun` với `categories:accessibility minScore 0.9` | CI (PR) | ≥ 0.9 (bổ trợ, không thay axe) |
 | pa11y 10.0.0 (**LGPL-3.0-only** — kiểm license khi vendor) | `pa11y-ci --sitemap <url>` | CI nightly cho site tĩnh không có E2E | 0 lỗi |
 | Storybook `@storybook/addon-a11y` 10.6.2 (MIT) | `vitest --project=storybook` | CI | 0 vi phạm trên story |
 | Xcode Accessibility Inspector · Android Accessibility Scanner | audit thủ công theo kịch bản | Trước release (mobile) | 0 cảnh báo touch target/label |

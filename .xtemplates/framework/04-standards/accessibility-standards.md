@@ -3,7 +3,7 @@ title: Tiêu chuẩn tiếp cận (WCAG 2.2, EN 301 549, Section 508)
 kind: standard
 prefix: STD-A11Y
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-10-14
+updated: 2026-12-23
 ---
 
 # Tiêu chuẩn tiếp cận (WCAG 2.2, EN 301 549, Section 508)
@@ -76,7 +76,7 @@ Mặc định khuyến nghị: **WCAG 2.2 AA**; không chọn A (quá thấp đ�
 | `@axe-core/playwright` 4.13.0 (MPL-2.0) | `new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']).analyze()` | CI job `e2e` | 0 violation impact `critical`/`serious` |
 | `pa11y-ci` 5.0.0 (LGPL-3.0; quét nhanh nhiều URL tĩnh) | `pa11y-ci --config .pa11yci.json` (standard `WCAG2AA`) | CI nightly cho static-site | 0 error |
 | `eslint-plugin-jsx-a11y` 6.10.2 (MIT) | rule set `recommended` | pre-commit + CI lint | 0 error |
-| Lighthouse CI `@lhci/cli` 0.15.1 (Apache-2.0; **repo đứng yên từ 2025-06-26**) | `lhci autorun` với `categories:accessibility: ['error', {minScore: 0.9}]` | CI PR | ≥ 0.9 |
+| Lighthouse CI `@lhci/cli` 0.18.0 (Apache-2.0) | `lhci autorun` với `categories:accessibility: ['error', {minScore: 0.9}]` | CI PR | ≥ 0.9 |
 | Script kiểm tuyên bố | `grep -E "WCAG 2\.2 AA" PROJECT.md` + kiểm file tuân thủ | CI job `gate` | khớp |
 
 ## Nguồn
@@ -86,5 +86,5 @@ Mặc định khuyến nghị: **WCAG 2.2 AA**; không chọn A (quá thấp đ�
 - WCAG 3.0 Working Draft 2026-09-10: <https://www.w3.org/TR/wcag-3.0/> — xác minh 2026-10-13
 - ETSI EN 301 549 (thư mục bản phát hành; V4.1.1 file 2026-09-02): <https://www.etsi.org/deliver/etsi_en/301500_301599/301549/> — xác minh 2026-10-13; tình trạng hài hoà trong OJ **(chưa xác minh)**
 - U.S. Access Board — Revised 508 Standards (E205.4 WCAG 2.0 A/AA): <https://www.access-board.gov/ict/> · <https://www.section508.gov/manage/laws-and-policies/> — xác minh 2026-10-13
-- Phiên bản công cụ: `registry.npmjs.org` (`@axe-core/playwright` 4.13.0, `pa11y-ci` 5.0.0, `eslint-plugin-jsx-a11y` 6.10.2, `@lhci/cli` 0.15.1) — xác minh 2026-10-13; Lighthouse CI commit cuối 2025-06-26: <https://github.com/GoogleChrome/lighthouse-ci/commits/main>
+- Phiên bản công cụ: `registry.npmjs.org` (`@axe-core/playwright` 4.13.0, `pa11y-ci` 5.0.0, `eslint-plugin-jsx-a11y` 6.10.2, xác minh 2026-10-13); `@lhci/cli` 0.18.0 (`npm view @lhci/cli`, <https://github.com/GoogleChrome/lighthouse-ci/releases>, xác minh 2026-12-23)
 - Khung cũ X-stored `quality-supplements.md` Nhóm 2 mục 3 (a11y hai tầng), commit `1b80fe4`.
