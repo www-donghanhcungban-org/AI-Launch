@@ -1,7 +1,7 @@
 ---
 title: Gói web-api-ts — API nhiều tenant trên Node 24 + Postgres
 kind: index
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Gói `web-api-ts`
@@ -19,7 +19,11 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 | Phần | File | Bảo đảm (test) |
 |---|---|---|
 | Cô lập tenant | `src/db.ts` `withTenant`, migration `0001`–`0003`, `0006` | vai trò `app_rw` + `SET LOCAL app.tenant_id`; RLS `ENABLE` + `FORCE`; thiếu ngữ cảnh → lỗi (`slice.test.ts`) |
+| Tài khoản DB | `src/roles.ts`, migration `0007` | ứng dụng nối bằng tài khoản riêng: không superuser, không `BYPASSRLS`, không sở hữu bảng, chỉ đủ quyền cho luồng đăng nhập; quên `withTenant` → bị từ chối quyền; server không khởi động khi `DATABASE_URL` là tài khoản quản trị, và không phục vụ `/v1` khi chưa kiểm được tài khoản; `src/roles.ts` khoá database để tài khoản của dự án khác trên cùng cụm không nối vào được (`roles.test.ts`) |
 | Đăng nhập | `src/auth.ts` | scrypt N=2^17 r=8 p=1 (tham số ghi trong hash — tăng cost không phá hash cũ), token 32 byte chỉ lưu sha256, sai mật khẩu và email không tồn tại trả giống nhau; tối đa `LOGIN_CONCURRENCY` (mặc định 2) lần chạy scrypt cùng lúc, đầy → 503 `busy` + `retry-after`; phiên hết hạn của user dọn khi đăng nhập, `purgeExpiredSessions` dọn theo lịch (`slice.test.ts`) |
+| Đăng xuất | `POST /v1/logout` | xoá đúng phiên của token gửi lên, token đó nhận 401 ngay; gọi lại vẫn 200; phiên khác giữ nguyên (`session.test.ts`) |
+| Giới hạn đăng nhập | `src/login-limit.ts`, migration `0008` | đếm theo tài khoản trong PostgreSQL nên đúng khi chạy nhiều tiến trình và khi gửi song song; quá số lần → 429 `too_many_attempts` + `retry-after`; email không có tài khoản nhận đúng phản hồi đó và tốn cùng công băm; khoá có hạn và không bị kéo dài; thiết bị đã từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó (`session.test.ts`) |
+| Nhật ký đăng nhập | `src/audit.ts` | mỗi sự kiện một dòng JSON ra stdout; không có email, mật khẩu, token (`session.test.ts`) |
 | API | `src/server.ts`, `contract/openapi.json` | phản hồi khớp contract; không đổi không tương thích so với `contract/baseline.json` (`contract.test.ts`); mọi phản hồi có `x-content-type-options: nosniff` |
 | Kết nối DB | `src/db.ts` `createDb` | chờ kết nối (mở mới hoặc pool cạn) tối đa `PG_CONNECT_TIMEOUT_MS` (5 s), `statement_timeout` của phiên `PG_STATEMENT_TIMEOUT_MS` (15 s) — DB treo thì request lỗi nhanh (`db.test.ts`) |
 | Migration | `src/migrate.ts` (`up`/`down`/`reset`) | lùi hết rồi tiến lại; lùi từng bước; ảnh cũ hơn DB bị từ chối tới khi migration mới được lùi (`slice.test.ts`) |
@@ -28,19 +32,32 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 | Worker | `src/worker.ts` | khoá ý định chống trùng, lease hết hạn → lấy lại, mỗi lần claim một `lease_token` (lần chạy cũ — kể cả cùng workerId — không hoàn tất/reset được lần chạy mới), crash giữa chừng → bản ghi `job_effects` đúng một lần (tác dụng phụ ra ngoài DB là at-least-once — handler phải lũy đẳng phía nhận), chết ở lần thử cuối → `failed` (không kẹt `running`), `reconcile` (`worker.test.ts`) |
 | Artifact | `scripts/build.ts` → `dist/app.tgz` + `.sha256` | cùng commit → cùng digest; `release_artifacts` của `xt.yaml` → hàng `artifacts` của `release-check` |
 
-Khi chạy cục bộ, đặt `DATABASE_URL=postgres://…/postgres` rồi chạy `pnpm test`. Tài khoản cần quyền
-`CREATE DATABASE` vì mỗi file test dùng một cơ sở dữ liệu riêng. Trên GitHub Actions, dự án mới tự cài Node và pnpm
-theo phiên bản đã ghim, cài phụ thuộc theo lockfile và dùng PostgreSQL 17. Nếu dự án chưa cấp `DATABASE_URL`,
+Khi chạy cục bộ, đặt `DATABASE_URL=postgres://…/postgres` rồi chạy `pnpm test`. Khi môi trường đã có
+`MIGRATION_DATABASE_URL`, bộ test dùng tài khoản đó và bỏ qua `DATABASE_URL`, vì lúc này `DATABASE_URL` là tài khoản của ứng dụng.
+Tài khoản mà bộ test dùng phải là superuser của một PostgreSQL dành riêng cho test, ví dụ `postgres` của container mặc định: mỗi file test tạo cơ sở dữ liệu và tài khoản ứng dụng riêng, còn `test/roles.test.ts` đọc `pg_authid`, cấp vai trò `pg_*` và đổi chủ database. Tài khoản chỉ có `CREATEDB` và `CREATEROLE` làm bộ test đỏ với lỗi 42501. Trên GitHub Actions, dự án mới tự cài Node và pnpm
+theo phiên bản đã ghim, cài phụ thuộc theo lockfile và dùng PostgreSQL 17. Nếu dự án chưa cấp biến nào trong hai biến đó,
 bộ test tạo container tạm trên loopback rồi xóa khi kết thúc, kể cả khi test đỏ.
 
 ## Sửa và thử trong lúc viết mã
 
-Từ repo sản phẩm, đặt `DATABASE_URL` tới PostgreSQL dành cho phát triển. Chạy `pnpm install --frozen-lockfile` lần đầu và `pnpm migrate up` khi có migration mới. Mở hai terminal trong cùng môi trường:
+Từ repo sản phẩm:
 
-- `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
-- `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình.
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev
+pnpm dev
+```
 
-Dùng tài khoản ứng dụng đã tạo trong DB phát triển để thử đăng nhập. Nếu DB mới, tạo riêng database `xt_preview` trên localhost, đặt `DATABASE_URL` tới đó và chạy migration. Đặt hai mật khẩu demo khác nhau (tối thiểu 20 ký tự) qua `XT_DEMO_OWNER_PASSWORD` và `XT_DEMO_GUEST_PASSWORD`, rồi chạy `XT_PREVIEW_BUILD=1 node ops/dev/seed.mjs`. Đăng nhập bằng `owner@example.test`. Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
+`pnpm db:dev` chạy PostgreSQL 17 trong Docker, chỉ nghe loopback, rồi chạy migration, tạo tài khoản DB cho ứng dụng và hai tài khoản demo. Chuỗi kết nối và mật khẩu ngẫu nhiên nằm trong `.env` (đã có trong `.gitignore`): `MIGRATION_DATABASE_URL` là tài khoản quản trị, `DATABASE_URL` là tài khoản của ứng dụng. Đăng nhập bằng `owner@example.test` với mật khẩu ở dòng `XT_DEMO_OWNER_PASSWORD`. Chạy lại lệnh thì dùng lại container và dữ liệu cũ. Dừng bằng `docker stop` với tên ở dòng `XT_DEV_DB_CONTAINER`.
+
+Máy đã có PostgreSQL thì đặt `MIGRATION_DATABASE_URL` tới tài khoản quản trị trước khi chạy `pnpm db:dev`: lệnh không dùng Docker, tạo database nếu thiếu, chạy migration rồi ghi `DATABASE_URL` của ứng dụng vào `.env`. Đổi sang máy chủ hay database khác thì dòng đó được ghi lại theo; `DATABASE_URL` bạn tự viết thì lệnh dừng và nêu hai nơi đang lệch nhau. Mật khẩu quản trị không được ghi lại, nên giữ biến đó trong môi trường khi chạy `pnpm migrate`. Tài khoản demo chỉ được tạo cho database `xt_preview` trên máy này. Biến đặt trong môi trường thắng giá trị ở `.env`.
+
+- `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Trước khi mở, lệnh kiểm cổng, kết nối và migration; thiếu gì thì in một câu kèm lệnh sửa rồi thoát. Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
+- `pnpm migrate up` khi có migration mới.
+- `GET /healthz` cho biết tiến trình còn chạy. `GET /readyz` trả 200 khi nối được database bằng tài khoản đúng quyền, đổi sang được `app_rw` và đủ migration, ngược lại 503.
+- `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình. Hai lệnh test không đọc `.env`.
+
+Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
 
 ## Prototype giao diện trước khi có backend
 
@@ -105,8 +122,17 @@ nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra kh�
 
 `tenant-leak` (policy RLS `true`) · `broken-down` (`down` không xoá bảng) · `contract-runtime` (phản hồi thiếu trường bắt buộc) ·
 `contract-static` (contract bỏ trường bắt buộc) · `contract-request-type` (contract đổi kiểu trường request) ·
-`retry-lookup` (tra khoá gửi lại sai cột) · `retry-cross-user` (tra khoá gửi lại không lọc người gửi) — mỗi ca
-phải làm đỏ đúng test ghi ở `expect_fail`.
+`retry-lookup` (tra khoá gửi lại sai cột) · `retry-cross-user` (tra khoá gửi lại không lọc người gửi) ·
+`logout-keeps-session`, `logout-everywhere` (đăng xuất không huỷ phiên, hoặc huỷ quá tay) · `audit-ref-unkeyed`,
+`audit-raw-header` (log dò ngược được, hoặc chép dữ liệu người gửi) · `login-limit-off`, `login-limit-race`,
+`login-lock-extends`, `login-limit-reveals-account`, `login-time-reveals-account` (giới hạn không chặn, bị lách, khoá vô
+hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged`,
+`login-device-outlives-password` (người lạ khoá được máy quen, tự chế mã để đoán thêm, hoặc dùng mã phát từ trước khi đổi
+mật khẩu) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
+`serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
+lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
+quyền) · `database-open-to-cluster`, `database-close-cuts-users` (tài khoản của dự án khác trên cùng cụm vẫn nối vào được,
+hoặc khoá database cắt luôn tài khoản đang dùng) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
 
 ## Giới hạn đã biết
 
@@ -116,8 +142,14 @@ phải làm đỏ đúng test ghi ở `expect_fail`.
   Gói chưa có luồng dựng index ngoài giao dịch. Khi bổ sung luồng đó, kiểm định nghĩa và trạng thái hợp lệ của index trước
   khi tiếp tục migration (AUD-DATA-013).
 
-- Kết nối ứng dụng dùng một vai trò có quyền `SET ROLE app_rw`; triển khai thật: vai trò đăng nhập riêng chỉ là thành viên
-  `app_rw` + vai trò migration riêng (sở hữu bảng) — chưa có trong gói.
+- `app_runtime` và `app_rw` là vai trò của cả cụm PostgreSQL. Hai dự án hay hai môi trường dùng chung cụm thì mỗi database phải
+  khoá quyền nối, xem [Khoá quyền nối](#khoá-quyền-nối): chỉ cần một database chưa khoá là tài khoản của dự án kia đọc được
+  `users` ở đó. Mỗi database cần tên tài khoản ứng dụng riêng: `src/roles.ts` ghi
+  tên database vào ghi chú của tài khoản và từ chối đổi mật khẩu khi tài khoản đang thuộc database khác còn tồn tại. Muốn chuyển
+  hẳn tài khoản sang database mới thì chạy `COMMENT ON ROLE <tài khoản> IS NULL` trước, và thu hồi quyền nối của nó ở database
+  cũ (`REVOKE CONNECT ON DATABASE <cũ> FROM <tài khoản>`). Tài khoản tạo tay không có ghi chú nên
+  không được bảo vệ. Tài khoản đã mang ghi chú do người khác viết cũng vậy: lệnh giữ nguyên ghi chú đó và in một dòng cảnh báo.
+  Muốn được bảo vệ thì chuyển nội dung ghi chú sang chỗ khác, xoá nó bằng câu trên rồi chạy lại `node src/roles.ts`. Bản dev Compose vẫn dùng `postgres` làm tài khoản migration.
 - Contract tĩnh: ở repo khung, CI `pack-web-api.yml` (job `contract-baseline`, `tests/pack_baseline.py`) chỉ cho
   `baseline.json` khác nhánh gốc khi PR tăng `VERSION` (AUD-SEC-502); ở dự án đích (starter đã là của dự án) baseline vẫn
   sửa được cùng PR — review xem diff `contract/`. `job_effects.job_id`, `note_requests.user_id` và
@@ -131,8 +163,166 @@ phải làm đỏ đúng test ghi ở `expect_fail`.
   tay ở [mục Lùi](#lùi).
 - Contract so bằng tập con của OpenAPI (giới hạn ghi ở đầu `contract.test.ts`): không bắt đổi thuộc tính tuỳ chọn,
   `enum`, ràng buộc — cần bộ so chuyên dụng ở CI của dự án.
-- Phiên đăng nhập không có thu hồi/giới hạn tần suất theo người dùng/IP (chỉ giới hạn số scrypt đồng thời của tiến trình);
-  `purgeExpiredSessions` chưa được lên lịch sẵn; không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
+- Người gửi sai đều đặn, khoảng mười lần mỗi 15 phút, vẫn giữ được một tài khoản ở trạng thái khoá **đối với thiết bị mới**: máy
+  chưa từng đăng nhập, trình duyệt ẩn danh, hay đã xoá dữ liệu trang. Nhịp đó thấp hơn mọi giới hạn theo IP dùng được, nên
+  giới hạn ở proxy không chặn. Dự án cần đóng nốt khe này thì thêm đường vào không dùng mật khẩu (liên kết qua email, passkey).
+  Trình duyệt chỉ nhớ mã của tài khoản đăng nhập gần nhất.
+- Giới hạn tính theo thời gian, không theo số lần sai liên tiếp: mặc định tối đa 960 lần đoán mỗi ngày trên một tài khoản, thêm
+  chừng đó cho mỗi mã thiết bị bị lộ, tới khi mật khẩu đổi. Mã không có hạn dùng riêng. NIST SP 800-63B-4 và `BE-AUTH-003` đặt trần 100 lần sai liên tiếp; gói chưa đạt phần này
+  nên không khai ID đó trong `pack.json`; lý do ở ADR-0186. Mật khẩu đủ dài và MFA là lớp bù.
+- Nhật ký chỉ có đăng nhập, khoá và đăng xuất. `SEC-LOG-001` còn đòi sự kiện cho yêu cầu bị từ chối quyền, dữ liệu vào không hợp
+  lệ, đổi mật khẩu hay quyền, cấp và thu hồi token, cùng bảng `docs/security/security-events.md`. Dự án bổ sung các phần đó, nên gói
+  không khai ID này trong `pack.json`.
+- Chưa có giới hạn đăng nhập theo IP (đặt ở proxy, chống một nguồn thử nhiều tài khoản). Chưa có thao tác đăng xuất mọi thiết bị; `purgeExpiredSessions` chưa được lên lịch sẵn;
+  không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
+
+## Đăng xuất, giới hạn đăng nhập và tài khoản DB (ADR-0186)
+
+### Cấu hình
+
+| Biến | Dùng cho | Mặc định |
+|---|---|---|
+| `DATABASE_URL` | tài khoản của ứng dụng | bắt buộc |
+| `MIGRATION_DATABASE_URL` | tài khoản sở hữu bảng, chỉ cho `src/migrate.ts` và `src/roles.ts`; không đưa vào môi trường của server | `src/migrate.ts` dùng `DATABASE_URL` khi thiếu |
+| `LOGIN_MAX_ATTEMPTS` | số lần thử của một tài khoản trước khi khoá (3…40) | 10 |
+| `LOGIN_LOCK_SECONDS` | thời gian đếm và thời gian khoá, tính bằng giây (260…3600) | 900 |
+
+Hai biến giới hạn được kiểm cùng nhau: cặp nào cho quá 1000 lần đoán mỗi ngày thì server không khởi động.
+
+Triển khai chạy ba lệnh theo thứ tự: `node src/migrate.ts up`, `node src/roles.ts`, rồi mở server chỉ với `DATABASE_URL`. Lệnh giữa
+tạo tài khoản ghi trong `DATABASE_URL`, hoặc đặt lại mật khẩu theo URL khi tài khoản đã có, rồi khoá quyền nối vào database. Mật
+khẩu cần từ 16 ký tự ASCII. Nền tảng tự quản tài khoản thì bỏ lệnh đó, tạo tài khoản, chạy `GRANT app_runtime TO <tài khoản>` và
+hai câu ở mục [Khoá quyền nối](#khoá-quyền-nối). Tài khoản đó không được là chủ
+database, chủ bảng hay thành viên của các vai trò `pg_*` đọc ghi toàn bộ dữ liệu hoặc tệp trên máy chủ: server kiểm và từ chối.
+
+### Khoá quyền nối
+
+PostgreSQL mặc định cho mọi tài khoản nối vào mọi database của cụm. Vì `app_runtime` là vai trò của cả cụm, để nguyên thì tài khoản
+ứng dụng của dự án bên cạnh đọc được `users`, ghi chú của khách hàng và tự ghi phiên vào database này. `node src/roles.ts` khoá lại:
+
+```sql
+GRANT CONNECT ON DATABASE <database> TO <tài khoản ứng dụng>, <tài khoản migration>, pg_monitor, pg_read_all_data;
+REVOKE CONNECT ON DATABASE <database> FROM PUBLIC, app_rw, app_runtime;
+```
+
+Làm tay thì chạy cả hai câu, theo thứ tự đó. Hai vai trò `pg_*` giữ cho giám sát và sao lưu vẫn nối được. Superuser và chủ database
+luôn nối được; đổi chủ database sau khi khoá thì cấp lại cho chủ cũ nếu còn cần. Phiên đang mở không bị ngắt.
+
+Lệnh nêu tên các tài khoản không còn nối được (trừ tài khoản có ghi chú thuộc database khác mà không dùng gì ở đây), và tài khoản được cấp quyền riêng vì ghi chú của nó nói thuộc database này (thường là
+tài khoản ứng dụng cũ). Hãy xem danh sách sau: ai tạo được vai trò trên cụm cũng viết được ghi chú đó, và tài khoản của một database cùng
+tên đã xoá vẫn mang ghi chú cũ. Không cần thì `REVOKE CONNECT … FROM <tài khoản>` rồi xoá nó.
+
+Lệnh **không khoá**, chỉ in lý do kèm việc cần làm rồi vẫn thoát 0, khi:
+
+| Khi nào | Làm gì |
+|---|---|
+| Có tài khoản không rõ của ai đang nối, hoặc có quyền riêng trên database hay bảng ở đây | cấp `GRANT CONNECT` cho tài khoản cần dùng rồi chạy lại lệnh; không cái nào cần thì chạy hai câu đã in |
+| Tài khoản migration không phải chủ database | nhờ chủ database chạy hai câu đã in |
+| Ứng dụng nằm trong database `postgres` | chuyển sang database riêng, vì công cụ quản trị của cả cụm nối vào `postgres` |
+| Giao dịch khác giữ quyền của database, làm lệnh chờ quá 3 giây hoặc đụng nhau liên tục | đợi, hoặc nhờ quản trị cụm ngắt phiên mà lệnh nêu tên, rồi chạy lại. Tài khoản mới mà database đã khoá thì chưa nối được, nên khi đó lệnh thoát 1 |
+| Một tài khoản khác đã cấp quyền nối chung | thu hồi bằng chính tài khoản mà lệnh nêu tên, hoặc bằng chủ database theo câu đã in. Quyền cấp qua nhiều tầng thì thu ở tầng đầu, nơi chủ database cấp |
+
+Tài khoản chỉ có `app_runtime` hay `app_rw` bị cắt, trừ khi đang nối: ai trên cụm cũng có thể có hai vai trò đó nên chúng không cho biết
+tài khoản thuộc database nào. Tài khoản tạo tay của một ứng dụng đang chạy mà nhóm kết nối đang rảnh cũng rơi vào đây, nên cấp quyền
+cho nó trước. Khi database đã khoá mà vẫn còn tài khoản có vai trò của gói vào được bằng đường khác, lệnh cảnh báo ở mọi lần chạy.
+Tài khoản đó đúng là của database này thì đánh dấu bằng `COMMENT ON ROLE <tài khoản> IS 'xt-app-db=<database>'`. Thành viên của các vai
+trò `pg_*` khác, như `pg_write_all_data` hay `pg_maintain`, bị cắt nếu đang rảnh, có nêu tên.
+Tài khoản có quyền riêng trên database thì phải thu hồi (`REVOKE CONNECT ON DATABASE … FROM …`) trước khi `DROP ROLE`.
+
+### Mã thiết bị
+
+Đăng nhập đúng trả thêm `deviceToken`. Client lưu lại, kể cả sau khi đăng xuất, và gửi kèm lần đăng nhập sau; giao diện mẫu để ở
+`localStorage`. Mã gắn với một tài khoản và có chữ ký của server. Nó không thay mật khẩu và không mở được phiên, chỉ cho thiết bị
+đó một bộ đếm riêng. Client không gửi mã vẫn đăng nhập được như thiết bị mới.
+
+Mã được ký kèm chuỗi băm mật khẩu hiện tại. Đổi mật khẩu thì mọi mã cũ của tài khoản đó mất hiệu lực và được tính như người lạ; lần
+đăng nhập đúng kế tiếp nhận mã mới. Nâng tham số băm rồi ghi lại chuỗi băm cũng có tác dụng này. Muốn huỷ mã của mọi tài khoản thì
+xoay khoá trong `login_ref_key`. Đổi mật khẩu không tự xoá phiên đang mở, xem mục dưới.
+
+### Đổi mật khẩu
+
+Gói chưa có màn hình đổi mật khẩu. Dự án tự viết thì thêm migration cấp quyền cho `app_runtime` (`GRANT UPDATE (password_hash) ON
+users`), băm mật khẩu mới trước, rồi chạy giao dịch sau ở mức `READ COMMITTED` (mặc định của PostgreSQL):
+
+```sql
+BEGIN;
+LOCK TABLE sessions IN SHARE ROW EXCLUSIVE MODE;
+UPDATE users SET password_hash = <chuỗi băm mới> WHERE id = <người dùng>;
+DELETE FROM sessions WHERE user_id = <người dùng>;
+COMMIT;
+```
+
+`login` chỉ mở phiên khi mật khẩu vừa so vẫn là mật khẩu hiện tại, nên lần đăng nhập đang chạy dở bằng mật khẩu cũ nhận 401. Câu
+`LOCK` chặn nốt khe còn lại: thiếu nó, một phiên có thể mở sau `DELETE` mà trước `COMMIT` và sống tới 12 giờ. Trong lúc giao dịch
+chạy, đăng nhập và đăng xuất của mọi người phải chờ, nên không gọi mạng hay băm mật khẩu ở giữa.
+
+### Quyền của tài khoản migration
+
+Migration `0007` tạo vai trò nên cần `CREATEROLE`, và cần quyền quản trị trên `app_rw` nếu vai trò đó do người khác tạo. Thiếu quyền thì
+`0007` dừng với lỗi 42501, không để lại gì dở dang. Khi đó nhờ quản trị chạy trước; `0007` và `src/roles.ts` bỏ qua phần đã có:
+
+```sql
+CREATE ROLE app_runtime NOLOGIN;
+GRANT app_rw TO app_runtime WITH INHERIT FALSE, SET TRUE;
+-- Tài khoản migration có CREATEROLE: cho nó quyền chạy src/roles.ts.
+GRANT app_runtime TO <tài khoản migration> WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+-- Không có CREATEROLE: quản trị tạo luôn tài khoản ứng dụng, bỏ qua src/roles.ts.
+CREATE ROLE <tài khoản ứng dụng> LOGIN PASSWORD '<mật khẩu>';
+GRANT app_runtime TO <tài khoản ứng dụng>;
+-- Rồi khoá database: hai câu ở mục Khoá quyền nối.
+```
+
+Database mới tinh thì chạy thêm `CREATE ROLE app_rw NOLOGIN;` ở đầu.
+
+### Khôi phục sang cụm mới
+
+Vai trò là của cụm nên `pg_dump` không mang theo. Tạo database trống, chạy `node src/roles.ts` để dựng vai trò và tài khoản ứng
+dụng, rồi mới `pg_restore --no-owner --exit-on-error`.
+
+Lỡ khôi phục khi chưa có vai trò thì **khôi phục lại từ đầu**: tạo một database trống khác, chạy `node src/roles.ts`, rồi `pg_restore`
+lần nữa. `pg_restore` đã bỏ qua mọi câu `GRANT` cho vai trò còn thiếu, mà migration ghi là đã áp nên không cấp lại. Trong trường hợp đó
+`node src/roles.ts` dừng với thông báo thay vì tạo tài khoản, và `/readyz` trả 503.
+
+Migration mới tạo bảng có `tenant_id` vẫn cấp quyền cho `app_rw`. Bảng mà mã đọc ngoài `withTenant` mới cấp cho `app_runtime`.
+
+### Dòng nhật ký
+
+| `event` | Khi nào | `outcome`, `reason` |
+|---|---|---|
+| `auth.login` | mọi lần đăng nhập đi tới bước đếm | `success`; `denied` kèm `invalid_credentials` hoặc `locked` |
+| `auth.lockout` | một lần, khi khoá bắt đầu | `denied`, có `lock_seconds` |
+| `auth.logout` | phiên thật sự bị huỷ | `success` |
+
+Trường chung: `timestamp`, `actor` (id nội bộ, chỉ khi đã xác thực), `account_ref`, `known_device` (lần thử được đếm riêng theo thiết bị), `source_ip`, `user_agent` (chỉ giữ dạng
+`Tên/phiên.bản`), `request_id`. `account_ref` là HMAC của email với khoá trong bảng `login_ref_key`. Tìm mã của một email khi điều
+tra: gọi `accountRef` trong `src/login-limit.ts` bằng tài khoản ứng dụng. `source_ip` là địa chỉ kết nối TCP, tức địa chỉ proxy
+nếu có proxy phía trước.
+
+### Nâng dự án đã chép starter
+
+Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã đổi.
+
+1. Chép `src/audit.ts`, `src/login-limit.ts`, `src/roles.ts` và hai migration `0007_app_runtime`, `0008_login_attempts`. Dự án đã
+   có migration riêng từ `0007` thì lấy hai số kế tiếp còn trống, đổi tên tệp và khoá đăng ký. Không sửa migration đã áp.
+2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`,
+   `prototype/`, `package.json` (kèm `pnpm-lock.yaml` khi phụ thuộc đổi), `vitest.config.ts`, `scripts/dev.ts`, `scripts/dev-check.ts`, `scripts/dev-db.ts`,
+   `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`, `tests_e2e/pack_prototype.py`,
+   `tests_e2e/pack_ui_matrix.py` và `test/`. Trong `package.json`, ba script đổi là `db:dev` (mới), `dev` và `migrate`:
+   thiếu chúng thì không có lệnh `pnpm db:dev`, còn `pnpm dev` và `pnpm migrate up` không đọc `.env`. `login` nay nhận thêm
+   `LoginPolicy` cùng mã thiết bị và trả `outcome` thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
+3. Tìm truy vấn chạy ngoài `withTenant` trong mã của dự án, ví dụ đăng ký tài khoản hay trang quản trị. Thêm migration cấp đúng
+   quyền chúng cần cho `app_runtime`; chưa cấp thì PostgreSQL trả lỗi 42501.
+4. Dự án đã tự viết phần đổi mật khẩu thì đổi sang giao dịch ở mục “Đổi mật khẩu”. Thiếu khoá bảng ở đó, lần đăng nhập đang chạy
+   dở bằng mật khẩu cũ vẫn có thể mở phiên mới.
+5. Đặt `MIGRATION_DATABASE_URL` bằng giá trị `DATABASE_URL` hiện tại, chạy migration, chọn `DATABASE_URL` mới rồi chạy
+   `node src/roles.ts`. Tài khoản đó không có `CREATEROLE` thì làm trước mục “Quyền của tài khoản migration”. Trên máy dev, bỏ `DATABASE_URL` cũ khỏi môi trường và `.env`, rồi `pnpm db:dev` với `MIGRATION_DATABASE_URL` làm cả các bước này.
+   Lệnh này cũng khoá quyền nối vào database: đọc các dòng nó in ra, nhất là khi có tài khoản sao lưu hay giám sát riêng.
+6. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
+   quyền, nên bản cũ chạy tiếp được trong lúc chuyển; phiên đang đăng nhập không bị ngắt.
+
+Phần managed (`ops/dev/compose.yaml`, `ops/dev/seed.mjs`, `scripts/dev-preview.mjs`) nâng theo khung và vẫn chạy với starter cũ: chưa
+có `src/roles.ts` của gói thì bản dev dùng tài khoản `postgres` như trước, kể cả khi dự án có tệp cùng tên cho việc khác. Trường hợp
+đó, khi gộp hãy đặt `ensureAppLogin` và các hàm của gói vào chính tệp ấy, vì bản dev chạy `node src/roles.ts`. Dự án đã sửa một trong ba tệp thì gộp cả ba cùng lúc.
 
 ## Gửi lại ghi chú và hết phiên (D-884…D-888)
 
@@ -189,7 +379,7 @@ migration 0006_note_requests is missing`). Vì vậy `deploy rollback` về ản
 chừng nào `0006` còn trong DB (`slice.test.ts` ghim hành vi này). Thứ tự lùi qua ranh migration:
 
 1. Hạ client về bản không gửi khoá, hoặc dừng nhận lần lưu mới.
-2. Bằng mã mới, chạy `node src/migrate.ts down` trên cùng `DATABASE_URL`. Lệnh chỉ lùi migration mới nhất: nếu dự án
+2. Bằng mã mới, chạy `node src/migrate.ts down` với `MIGRATION_DATABASE_URL` của database đó. Lệnh chỉ lùi migration mới nhất: nếu dự án
    đã thêm migration sau migration này (hoặc đã đổi số), lùi lần lượt từ migration mới nhất tới đúng migration
    `note_requests`, không dừng sớm. Mỗi migration lùi thêm làm mất đúng những gì `down` của nó xoá (bảng, cột và dữ
    liệu trong đó): sao lưu và đọc `down` của từng migration trước khi chạy. Riêng `note_requests` bị xoá: mất lịch sử

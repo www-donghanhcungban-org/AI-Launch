@@ -4,7 +4,7 @@ kind: industry
 slug: ecommerce
 prefix: IND-ECOM
 modules: [16-compliance-privacy/*, 12-security/appsec-web, 12-security/logging-audit-and-incident, 12-security/secrets-management, 09-database/transactions-and-consistency, 09-database/indexing-and-query-performance, 09-database/search-and-vector, 08-backend/integrations-and-webhooks, 08-backend/background-jobs-and-queues, 08-backend/caching, 08-backend/api-design, 18-cross-cutting/units-time-and-money, 18-cross-cutting/i18n-and-l10n, 07-frontend/performance-web-vitals, 07-frontend/forms-and-validation, 06-design-ux/accessibility, 06-design-ux/ui-states-and-feedback, 14-testing-quality/performance-and-load, 14-testing-quality/e2e-and-accessibility, 17-product-project/metrics-and-analytics]
-updated: 2026-10-30
+updated: 2026-12-23
 ---
 
 # Gói ngành: Thương mại điện tử · bán lẻ · marketplace
@@ -27,7 +27,7 @@ tảng trung gian** cho nhiều người bán. Cửa hàng chỉ giới thiệu 
                                                    ├─ Payment (PSP, idempotent, webhook) → xem fintech
                                                    ├─ Fulfillment/Shipping (3PL API) → xem logistics
                                                    ├─ Search (index từ catalog, eventual)
-                                                   └─ Notification/Invoice (hoá đơn điện tử NĐ 70/2025)
+                                                   └─ Notification/Invoice (hoá đơn điện tử NĐ 254/2026)
 [Seller portal] ──► định danh người bán (Luật TMĐT Đ.17), quy chế, khiếu nại có người giám sát
 ```
 
@@ -40,7 +40,7 @@ tảng trung gian** cho nhiều người bán. Cửa hàng chỉ giới thiệu 
 | Đơn hàng | State machine `created → paid/cod_confirmed → packed → shipped → delivered → completed / cancelled / returned` | Mọi chuyển trạng thái idempotent, có lý do |
 | Khuyến mãi | Rule engine với thứ tự áp dụng, tính "stackable", giới hạn ngân sách và số lần/khách | Lưu snapshot khuyến mãi đã áp vào đơn |
 | Tìm kiếm | Index từ catalog qua event (eventual), fallback DB | [`../09-database/search-and-vector.md`](../09-database/search-and-vector.md) |
-| Hoá đơn | Hoá đơn điện tử có mã cơ quan thuế qua nhà cung cấp được phép | NĐ 123/2020 sửa bởi NĐ 70/2025 |
+| Hoá đơn | Hoá đơn điện tử có mã cơ quan thuế qua nhà cung cấp được phép | NĐ 254/2026 + TT 91/2026 |
 
 ## Khung pháp lý
 
@@ -50,11 +50,11 @@ tảng trung gian** cho nhiều người bán. Cửa hàng chỉ giới thiệu 
 |---|---|---|---|
 | Luật Thương mại điện tử 122/2025/QH15 | 10/12/2025 · 01/07/2026 (thay khung NĐ 52/2013 + NĐ 85/2021) | Đ.11 công khai thông tin; Đ.15 trách nhiệm chung; Đ.17 sàn trung gian: xác thực điện tử danh tính người bán, kiểm duyệt hàng, dữ liệu hàng hoá truy cập ≥ 1 năm, dữ liệu hợp đồng ≥ 3 năm, báo trước 5 ngày khi khoá người bán, khiếu nại trực tuyến có giám sát của con người; Đ.22–26 livestream/affiliate; Đ.27–32 xuyên biên giới | thuvienphapluat 662035; hethongphapluat Đ.17 |
 | NĐ 248/2026/NĐ-CP | 30/06/2026 · 01/07/2026 | Chi tiết Luật TMĐT: thông tin phải công khai, thủ tục thông báo/đăng ký nền tảng, quy chế hoạt động, Ngày TMĐT quốc gia | moit.gov.vn |
-| NĐ 52/2013/NĐ-CP + NĐ 85/2021/NĐ-CP | 85/2021: 25/09/2021 · 01/01/2022 | Khung cũ — hết hiệu lực theo Luật TMĐT 2025 từ 01/07/2026; chỉ dùng cho hành vi trước ngày đó | caselaw 408202 |
+| NĐ 52/2013/NĐ-CP + NĐ 85/2021/NĐ-CP | 85/2021: 25/09/2021 · 01/01/2022 | Khung cũ — hết hiệu lực từ 01/07/2026 (NĐ 248/2026 Đ.52); chỉ dùng cho hành vi trước ngày đó | caselaw 408202 |
 | Luật Bảo vệ quyền lợi người tiêu dùng 19/2023/QH15; NĐ 55/2024/NĐ-CP | 20/06/2023 · 01/07/2024; NĐ 16/05/2024 · 01/07/2024 | Hợp đồng mẫu/điều kiện giao dịch chung, giao dịch từ xa, người tiêu dùng dễ bị tổn thương, trách nhiệm nền tảng số | moit.gov.vn |
-| NĐ 98/2020/NĐ-CP + NĐ 24/2025/NĐ-CP | 24/2025: hiệu lực 21/02/2025 | Xử phạt thương mại, Điều 53a vi phạm giao dịch trên không gian mạng | hcc.nghean.gov.vn |
-| NĐ 123/2020/NĐ-CP + NĐ 70/2025/NĐ-CP | 01/07/2022; 70/2025: 20/03/2025 · 01/06/2025 | Hoá đơn điện tử: thời điểm lập, nội dung người mua (số định danh), nhà cung cấp nước ngoài tự nguyện dùng | thuvienphapluat |
-| Luật Thuế GTGT 48/2024/QH15; NĐ 117/2025/NĐ-CP; NĐ 68/2026/NĐ-CP | 01/07/2025; 117: 01/07/2025; 68: 05/03/2026 | Sàn có chức năng thanh toán khấu trừ, kê khai, nộp thuế thay hộ/cá nhân kinh doanh theo từng giao dịch; ngưỡng 500 triệu/năm theo NĐ 68 (**quan hệ thay thế NĐ 117 chưa xác minh**) | luatvietnam |
+| NĐ 98/2020/NĐ-CP + NĐ 24/2025/NĐ-CP | 24/2025: hiệu lực 21/02/2025 | Xử phạt thương mại, Điều 53a vi phạm giao dịch trên không gian mạng; **từ 01/02/2027 NĐ 444/2026/NĐ-CP thay cả hai** | hcc.nghean.gov.vn |
+| NĐ 254/2026/NĐ-CP + TT 91/2026/TT-BTC (thay NĐ 123/2020, NĐ 70/2025, TT 32/2025) | 30/06/2026 · 01/07/2026 | Đ.9 thời điểm lập; Đ.10 + Phụ lục nội dung (số định danh người mua); Đ.5 lưu trữ; TT Đ.10 hoá đơn lập sai | vanban.chinhphu.vn docid 218689, 219006 |
+| Luật Thuế GTGT 48/2024/QH15; Luật Quản lý thuế 108/2025/QH15; NĐ 252/2026/NĐ-CP (thay NĐ 117/2025); NĐ 68/2026/NĐ-CP (sửa bởi NĐ 141/2026) | 01/07/2025; 108 và 252: 01/07/2026; 68: 05/03/2026; 141: 01/01/2026 | Sàn có chức năng đặt hàng và thanh toán khấu trừ, khai thay, nộp thay thuế của hộ/cá nhân kinh doanh theo từng giao dịch, và thuế GTGT cùng thuế TNDN của nhà cung cấp nước ngoài bán trên sàn (Luật 108 Đ.13; NĐ 252 Đ.43–45, nước ngoài ở Đ.43 k.2); ngưỡng doanh thu năm không chịu thuế của hộ/cá nhân kinh doanh: 01 tỷ đồng (NĐ 141 sửa NĐ 68) | vbpl.vn |
 | Luật Quảng cáo sửa đổi 75/2025/QH15 | 16/06/2025 · 01/01/2026 | Đ.15a người có ảnh hưởng: xác minh người quảng cáo, thông báo rõ nội dung quảng cáo; MXH phải phân biệt quảng cáo | luatvietnam 404208 |
 | Luật BVDLCN 91/2025/QH15 + NĐ 356/2025 | 01/01/2026 | Đồng ý theo mục đích, tiếp thị, cookie; Đ.28 quảng cáo | xem [`../16-compliance-privacy/vietnam-data-law.md`](../16-compliance-privacy/vietnam-data-law.md) |
 | Luật Giao dịch điện tử 20/2023/QH15 | 01/07/2024 | Hợp đồng điện tử, chứng thực hợp đồng điện tử trong thương mại | thuvienphapluat 513347 |
@@ -89,23 +89,23 @@ dịch vụ TMĐT) · WCAG 2.2.
 10. **Người bán bị tạm khoá khi còn đơn đang giao:** đơn vẫn phải hoàn tất; Luật TMĐT yêu cầu báo trước 5 ngày trừ khi cơ quan nhà nước yêu cầu.
 11. **Flash sale:** hàng chục nghìn request/giây vào một SKU — hàng đợi + giới hạn + reservation; test tải trước.
 12. **Múi giờ khuyến mãi "đến hết 30/6":** hết 23:59:59 giờ VN, server UTC; lưu `valid_to` có timezone.
-13. **Hoá đơn lập sai thời điểm/sai người mua** (thiếu số định danh theo NĐ 70) → phải có luồng điều chỉnh/thay thế hoá đơn.
+13. **Hoá đơn lập sai thời điểm/sai người mua** (thiếu số định danh khi người mua cung cấp — NĐ 254/2026 Phụ lục điểm 4) → phải có luồng điều chỉnh/thay thế hoá đơn.
 
 ## Checklist
 
 - [ ] `IND-ECOM-001` **MUST** Tồn kho không âm: reservation có TTL khi vào checkout, ràng buộc `on_hand - reserved >= 0` ở CSDL, commit/release idempotent. → Kiểm: test song song N người mua 1 đơn vị cuối → đúng 1 thành công; constraint tồn tại trong migration. · Nguồn: [`../09-database/transactions-and-consistency.md`](../09-database/transactions-and-consistency.md)
 - [ ] `IND-ECOM-002` **MUST** Đơn hàng là snapshot bất biến (giá, thuế, khuyến mãi, địa chỉ, phiên bản điều khoản); giá chốt lại ở checkout, không tin giá trong giỏ/client. → Kiểm: test đổi giá sau khi thêm giỏ → checkout hiển thị giá mới; API đặt hàng bỏ qua giá client gửi lên. · Nguồn: Luật BVQLNTD 19/2023/QH15 (giao dịch từ xa); OWASP ASVS 5.0 V11
-- [ ] `IND-ECOM-003` **MUST** Tiền/giá/thuế dùng số nguyên đơn vị nhỏ nhất, một hàm làm tròn, quy tắc công bố trên hoá đơn; test ca biên dòng/tổng. → Kiểm: lint cấm float trong module giá; test 3×33.333 đ + 8%. · Nguồn: ISO 4217; NĐ 123/2020/NĐ-CP (nội dung hoá đơn)
+- [ ] `IND-ECOM-003` **MUST** Tiền/giá/thuế dùng số nguyên đơn vị nhỏ nhất, một hàm làm tròn, quy tắc công bố trên hoá đơn; test ca biên dòng/tổng. → Kiểm: lint cấm float trong module giá; test 3×33.333 đ + 8%. · Nguồn: ISO 4217; NĐ 254/2026/NĐ-CP Đ.10 (nội dung hoá đơn)
 - [ ] `IND-ECOM-004` **MUST** Khuyến mãi qua rule engine: thứ tự áp dụng, giới hạn chồng, ngân sách, giới hạn/người; tổng giảm ≤ giá trị đơn; snapshot khuyến mãi lưu trong đơn. → Kiểm: bảng test ca chồng mã (%, tiền, freeship); test tổng không âm. · Nguồn: thực hành nội bộ; Luật BVQLNTD Đ.17 (thông tin chính xác)
 - [ ] `IND-ECOM-005` **MUST** Trạng thái đơn/trả hàng/hoàn tiền theo state machine; chuyển trạng thái idempotent có lý do; hoàn tiền một phần nhiều lần không vượt số đã trả. → Kiểm: property test chuyển trạng thái; test hoàn 2 lần song song. · Nguồn: thực hành nội bộ; xem [`fintech.md`](fintech.md)
 - [ ] `IND-ECOM-006` **MUST** Thanh toán qua PSP có token hoá, idempotency key, webhook xác minh chữ ký và xử lý idempotent; không lưu dữ liệu thẻ. → Kiểm: mục IND-FIN-003/004/007 đạt; quét repo không có PAN. · Nguồn: PCI DSS v4.0.1; [`fintech.md`](fintech.md)
 - [ ] `IND-ECOM-007` **MUST** Công khai trên nền tảng thông tin bắt buộc: chủ sở hữu, điều kiện giao dịch chung, chính sách đổi trả/vận chuyển/thanh toán, giá đã gồm thuế, chi phí phát sinh trước khi đặt. → Kiểm: test E2E trang checkout hiển thị tổng cuối gồm thuế + phí trước nút đặt hàng; trang chính sách có phiên bản. · Nguồn: Luật TMĐT 122/2025/QH15 Đ.11; NĐ 248/2026/NĐ-CP; Luật BVQLNTD 19/2023/QH15
 - [ ] `IND-ECOM-008` **MUST** Lưu và cho truy cập dữ liệu hàng hoá đã đăng ≥ 1 năm và dữ liệu hợp đồng/đơn hàng ≥ 3 năm kể từ giao kết (kể cả khi tài khoản người bán bị khoá); người bán tải được dữ liệu của mình. → Kiểm: retention trong data map ≥ 3 năm cho đơn; test người bán bị khoá vẫn tải được đơn cũ. · Nguồn: Luật TMĐT 122/2025/QH15 Đ.17 k.1e, k.2đ, k.2i
-- [ ] `IND-ECOM-009` **MUST** Hoá đơn điện tử lập đúng thời điểm, đủ nội dung (số định danh người mua khi có), có mã cơ quan thuế khi thuộc diện; có luồng điều chỉnh/thay thế; lưu ≥ 10 năm. → Kiểm: tích hợp nhà cung cấp hoá đơn có test; job lập theo `business_date`; retention. · Nguồn: NĐ 123/2020/NĐ-CP sửa bởi NĐ 70/2025/NĐ-CP; Luật Kế toán 88/2015/QH13 Đ.41
+- [ ] `IND-ECOM-009` **MUST** Hoá đơn điện tử lập đúng thời điểm (hàng hoá: lúc chuyển giao quyền sở hữu/sử dụng; dịch vụ: lúc hoàn thành, thu tiền trước thì lúc thu, trừ tiền đặt cọc bảo đảm hợp đồng; vài ngành theo kỳ đối soát), đủ nội dung bắt buộc (người tiêu dùng cung cấp thì ghi số định danh, không cung cấp thì ghi "Bán cho người tiêu dùng"), có mã cơ quan thuế khi thuộc diện; hoá đơn lập sai thì thông báo hoặc điều chỉnh/thay thế (hoá đơn từ máy tính tiền: chỉ thay thế); lưu ≥ 10 năm. → Kiểm: tích hợp nhà cung cấp hoá đơn có test; job lập theo thời điểm nghiệp vụ (không theo lúc job chạy); test sai tên/địa chỉ → thông báo, sai tiền/thuế → điều chỉnh hoặc thay thế, hoá đơn máy tính tiền → thay thế; test tiền đặt cọc không sinh hoá đơn; retention. · Nguồn: NĐ 254/2026/NĐ-CP Đ.5, Đ.6, Đ.9, Đ.10; TT 91/2026/TT-BTC Đ.10; Luật Kế toán 88/2015/QH13 Đ.41
 - [ ] `IND-ECOM-010` **MUST** Thu thập/sử dụng dữ liệu khách hàng cho tiếp thị, cá nhân hoá, chia sẻ đối tác chỉ khi có đồng ý theo mục đích; cookie/tracking có tuỳ chọn từ chối. → Kiểm: mục CMP-VN-001/002/010 và [`../16-compliance-privacy/consent-and-user-rights.md`](../16-compliance-privacy/consent-and-user-rights.md) đạt. · Nguồn: Luật 91/2025/QH15 Đ.9, Đ.28, Đ.29
 - [ ] `IND-ECOM-011` **MUST@M** Marketplace: xác thực điện tử danh tính người bán (VNeID/giấy tờ hợp pháp với người bán nước ngoài) trước khi cho đăng bán; kiểm duyệt thông tin hàng hoá trước khi hiển thị; hệ thống khiếu nại trực tuyến có người giám sát quyết định. → Kiểm: test người bán chưa xác thực không đăng được sản phẩm; hàng chờ khiếu nại có người duyệt (không chỉ tự động). · Nguồn: Luật TMĐT 122/2025/QH15 Đ.17 k.1c, k.1đ, k.3, k.4
 - [ ] `IND-ECOM-012` **MUST@M** Marketplace: tạm ngừng/chấm dứt tài khoản người bán có thông báo trước ≥ 5 ngày (trừ khi cơ quan nhà nước yêu cầu); gỡ hàng vi phạm theo quy chế có hệ thống rà soát/cảnh báo tự động (nền tảng lớn). → Kiểm: luồng khoá có bước thông báo + hẹn giờ; log quyết định. · Nguồn: Luật TMĐT 122/2025/QH15 Đ.17 k.2e, k.2g, k.3c
-- [ ] `IND-ECOM-013` **MUST@M** Sàn có chức năng thanh toán khấu trừ, kê khai, nộp thuế thay hộ/cá nhân kinh doanh theo từng giao dịch thành công, có bảng kê và đối chiếu. → Kiểm: module thuế có test theo loại người bán (cư trú/không), báo cáo kỳ; đối chiếu tổng khấu trừ = Σ giao dịch. · Nguồn: Luật Thuế GTGT 48/2024/QH15; NĐ 117/2025/NĐ-CP; NĐ 68/2026/NĐ-CP
+- [ ] `IND-ECOM-013` **MUST@M** Sàn có chức năng thanh toán khấu trừ, kê khai, nộp thuế thay hộ/cá nhân kinh doanh và nhà cung cấp nước ngoài (GTGT, TNDN) theo từng giao dịch thành công, có bảng kê và đối chiếu. → Kiểm: module thuế có test theo loại người bán (cá nhân cư trú/không, tổ chức nước ngoài), báo cáo kỳ; đối chiếu tổng khấu trừ = Σ giao dịch. · Nguồn: Luật Quản lý thuế 108/2025/QH15 Đ.13; NĐ 252/2026/NĐ-CP Đ.43–45; NĐ 68/2026/NĐ-CP (sửa bởi NĐ 141/2026); Luật Thuế GTGT 48/2024/QH15
 - [ ] `IND-ECOM-014` **MUST@M** Livestream bán hàng/affiliate: định danh người livestream, gắn nhãn nội dung quảng cáo, lưu bản ghi phiên theo quy chế. → Kiểm: tính năng livestream yêu cầu tài khoản đã xác thực; nhãn "quảng cáo" hiển thị (test E2E). · Nguồn: Luật TMĐT 122/2025/QH15 Đ.22–26; Luật Quảng cáo sửa đổi 75/2025/QH15 Đ.15a; NĐ 147/2024/NĐ-CP
 - [ ] `IND-ECOM-015` **MUST** Đổi trả/huỷ: luồng tự phục vụ với thời hạn theo chính sách công bố (EU: 14 ngày rút lui), trạng thái minh bạch, hoàn tiền về đúng phương thức. → Kiểm: test E2E tạo yêu cầu trả → hoàn một phần; email/thông báo mỗi bước. · Nguồn: Luật BVQLNTD 19/2023/QH15; Directive 2011/83/EU Art. 9
 - [ ] `IND-ECOM-016` **MUST** Checkout tiếp cận được (WCAG 2.2 AA), hoạt động bằng bàn phím, lỗi form rõ ràng, trạng thái tải/lỗi/rỗng đầy đủ; mobile-first. → Kiểm: axe trong E2E = 0 lỗi nghiêm trọng; Lighthouse a11y ≥ 90; xem [`../06-design-ux/accessibility.md`](../06-design-ux/accessibility.md). · Nguồn: WCAG 2.2; EAA 2019/882
@@ -135,7 +135,7 @@ dịch vụ TMĐT) · WCAG 2.2.
 - **Khuyến mãi cộng dồn không giới hạn** → đơn âm, mất ngân sách.
 - **Giảm tồn kho khi thêm vào giỏ** → kho "ảo hết hàng"; hoặc giảm khi giao → oversell. Dùng reservation có TTL.
 - **Index tìm kiếm hiển thị giá cũ** → mâu thuẫn; luôn chốt giá từ nguồn sự thật khi checkout.
-- **Dựa vào NĐ 52/2013 & 85/2021** sau 01/07/2026.
+- **Dựa vào NĐ 52/2013 & 85/2021** sau 01/07/2026 (NĐ 248/2026 đã thay).
 - **Marketplace "tự động khoá" người bán bằng model** không người giám sát → vi phạm Đ.17 k.4.
 - **Thuế thay tính trên đơn tạo** thay vì giao dịch thành công → sai kỳ, sai số.
 - **Cookie consent chỉ là banner** nhưng script tracking vẫn chạy trước khi đồng ý.
@@ -147,8 +147,8 @@ dịch vụ TMĐT) · WCAG 2.2.
 - NĐ 85/2021/NĐ-CP (25/09/2021, hiệu lực 01/01/2022) sửa NĐ 52/2013/NĐ-CP: <https://caselaw.vn/van-ban-phap-luat/408202-nghi-dinh-so-85-2021-nd-cp-ngay-25-09-2021-cua-chinh-phu-sua-doi-nghi-dinh-52-2013-nd-cp-ve-thuong-mai-dien-tu> — xác minh 2026-10-13.
 - Luật Bảo vệ quyền lợi người tiêu dùng 19/2023/QH15 (20/06/2023, hiệu lực 01/07/2024) và NĐ 55/2024/NĐ-CP (16/05/2024, hiệu lực 01/07/2024): <https://moit.gov.vn/tin-tuc/bao-chi-voi-nguoi-dan/cac-van-ban-quy-pham-phap-luat-ve-bao-ve-quyen-loi-nguoi-tieu-dung-co-hieu-luc-tu-ngay-01-7-2024.html> — xác minh 2026-10-13.
 - NĐ 24/2025/NĐ-CP (hiệu lực 21/02/2025) sửa NĐ 98/2020/NĐ-CP: <https://hcc.nghean.gov.vn/laws/detail/Nghi-dinh-so-24-2025-ND-CP-cua-Chinh-phu-Sua-doi-bo-sung-mot-so-dieu-cua-Nghi-dinh-so-98-2020-ND-CP-ngay-26-thang-8-nam-2020-cua-Chinh-phu-quy-dinh-xu-phat-vi-pham-hanh-chinh-trong-hoat-dong-thuong-mai-san-xuat-buon-ban-hang-gia-hang-cam-va-bao-1695/> — xác minh 2026-10-13.
-- NĐ 70/2025/NĐ-CP (20/03/2025, hiệu lực 01/06/2025) sửa NĐ 123/2020/NĐ-CP: <https://thuvienphapluat.vn/hoi-dap-phap-luat/diem-moi-ve-dang-ky-su-dung-hoa-don-dien-tu-theo-nghi-dinh-70-138046958.html> — xác minh 2026-10-13.
-- Luật Thuế GTGT 48/2024/QH15 (hiệu lực 01/07/2025); NĐ 117/2025/NĐ-CP (hiệu lực 01/07/2025): <https://luatvietnam.vn/thue-phi-le-phi/ho-ca-nhan-kinh-doanh-online-bi-khau-tru-thue-bao-nhieu-565-102490-article.html>; NĐ 68/2026/NĐ-CP (05/03/2026): <https://luatvietnam.vn/thue-phi-le-phi/tong-hop-van-ban-huong-dan-thue-hoa-don-tren-san-thuong-mai-dien-tu-565-111128-article.html> — xác minh 2026-10-13 (nguồn thứ cấp; quan hệ thay thế 117↔68 chưa xác minh).
+- NĐ 254/2026/NĐ-CP (30/06/2026, hiệu lực 01/07/2026; Đ.43 bãi bỏ NĐ 123/2020 và NĐ 70/2025): <https://vanban.chinhphu.vn/?pageid=27160&docid=218689>; TT 91/2026/TT-BTC (30/06/2026, hiệu lực 01/07/2026; Đ.25 bãi bỏ TT 32/2025): <https://vanban.chinhphu.vn/?pageid=27160&docid=219006> — đọc bản scan PDF đã ký đính kèm (datafiles.chinhphu.vn) 2026-12-23: NĐ Đ.5, Đ.6, Đ.9, Đ.10, Đ.43 và Phụ lục; TT Đ.10, Đ.24–25.
+- Luật Quản lý thuế 108/2025/QH15 (hiệu lực 01/07/2026): <https://vbpl.vn/van-ban/chi-tiet/187043>; NĐ 252/2026/NĐ-CP (hiệu lực 01/07/2026; Đ.74 bãi bỏ NĐ 117/2025): <https://vbpl.vn/van-ban/chi-tiet/707293a0-7e95-11f1-92ba-458411ee268a>; NĐ 68/2026/NĐ-CP: <https://vbpl.vn/van-ban/chi-tiet/fbf2f200-6002-11f1-babf-6bf011c15003>; NĐ 141/2026/NĐ-CP: <https://vbpl.vn/van-ban/chi-tiet/0b18ef50-7f2f-11f1-ac91-b52787e0a2e9>; NĐ 444/2026/NĐ-CP (hiệu lực 01/02/2027): <https://vbpl.vn/van-ban/chi-tiet/98a012f0-fdc8-11f1-9753-7dfdf3bd7363> — CSDL quốc gia, xác minh 2026-12-23.
 - Luật Quảng cáo sửa đổi 75/2025/QH15 (16/06/2025, hiệu lực 01/01/2026): <https://luatvietnam.vn/thuong-mai/luat-quang-cao-sua-doi-2025-so-75-2025-qh15-404208-d1.html> — xác minh 2026-10-13.
 - Consumer Rights Directive 2011/83/EU; DSA Regulation (EU) 2022/2065 (17/02/2024): <https://eumonitor.eu/9353000/1/j9vvik7m1c3gyxp/vlxjdfijgixk> — xác minh gián tiếp 2026-10-13 (EUR-Lex không truy cập được qua công cụ).
 - European Accessibility Act 2019/882 (áp dụng 28/06/2025): <https://digital-strategy.ec.europa.eu/en/policies/changes-accessibility-standard> — xác minh 2026-10-13.

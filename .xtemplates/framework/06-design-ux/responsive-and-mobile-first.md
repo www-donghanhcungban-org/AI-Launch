@@ -3,7 +3,7 @@ title: Responsive, mobile-first, vùng chạm, bố cục
 kind: module
 prefix: UX-RESP
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-10-18
+updated: 2026-12-23
 ---
 
 # Responsive, mobile-first, vùng chạm, bố cục
@@ -53,7 +53,7 @@ updated: 2026-10-18
 - [ ] `UX-RESP-015` **SHOULD** Nội dung quan trọng và hành động chính nằm trong vùng ngón cái (nửa dưới màn hình) trên mobile; thanh hành động cố định dưới cùng cho form dài. → Kiểm: review wireframe mobile; E2E: nút gửi chính có `boundingBox.y + height <= viewport.height` khi ở cuối form.
 - [ ] `UX-RESP-016` **SHOULD** Xoay màn hình (dọc/ngang) không mất trạng thái, không khoá hướng trừ khi thiết yếu (game, video). → Kiểm: E2E đổi viewport 390×844 ↔ 844×390 giữa chừng form → dữ liệu còn. · Nguồn: WCAG 2.2 SC 1.3.4
 - [ ] `UX-RESP-017` **SHOULD** Chữ phóng 200% (zoom hoặc Dynamic Type/font scale) không cắt, không chồng; dùng `rem`/`em` cho cỡ chữ và khoảng cách liên quan chữ. → Kiểm: E2E đặt `font-size` gốc 200% → không phần tử `overflow` bị cắt (`scrollHeight > clientHeight` với `overflow: hidden`); native test với font scale lớn nhất. · Nguồn: WCAG 2.2 SC 1.4.4; Apple HIG Accessibility (≥ 200%)
-- [ ] `UX-RESP-018` **SHOULD** Ảnh có `srcset`/`sizes` hoặc component ảnh của framework để mobile không tải ảnh desktop. → Kiểm: Lighthouse audit `uses-responsive-images` không có cảnh báo (chi tiết ở [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md)).
+- [ ] `UX-RESP-018` **SHOULD** Ảnh có `srcset`/`sizes` hoặc component ảnh của framework để mobile không tải ảnh desktop. → Kiểm: Lighthouse `image-delivery-insight` không có cảnh báo (thay `uses-responsive-images`, đã gỡ ở Lighthouse 13) (chi tiết ở [`../07-frontend/performance-web-vitals.md`](../07-frontend/performance-web-vitals.md)).
 - [ ] `UX-RESP-019` **MAY** Hỗ trợ màn hình gập/đa cửa sổ (viewport segments) và PWA display-mode. → Kiểm: story/E2E với viewport 1/2 màn.
 - [ ] `UX-RESP-020` **MAY** Dùng `prefers-reduced-data` để giảm media nặng. → Kiểm: `emulateMedia` tương ứng giảm tải ảnh.
 - [ ] `UX-RESP-021` **SHOULD** Quy ước breakpoint **theo nền tảng** ghi vào token/tài liệu của dự án: Android/Compose dùng window size classes theo chiều rộng — compact < 600 dp, medium 600–839, expanded 840–1199, large 1200–1599, extra-large ≥ 1600 (large/extra-large phải bật `currentWindowAdaptiveInfo(supportLargeAndXLargeWidth = true)`); iOS chọn layout theo **size class** (compact/regular), không theo loại thiết bị hay hướng xoay, và đổi tab bar ↔ sidebar khi đủ rộng; web dùng token `UX-RESP-012`. → Kiểm: mã layout native dựa trên `WindowSizeClass`/`horizontalSizeClass`; grep không có so khớp tên/mẫu thiết bị (`UIDevice.current.model`, `Build.MODEL`) để chọn bố cục. · Nguồn: Android Developers — Use window size classes (đọc 2026-10-18, trang cập nhật 2026-09-22) <https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes>; Apple HIG — Layout "Determine layout based on size classes, not device type or orientation" (đọc 2026-10-18) <https://developer.apple.com/design/human-interface-guidelines/layout>
@@ -78,7 +78,7 @@ updated: 2026-10-18
 | Playwright 1.64.0 (Apache-2.0) projects `desktop` + `mobile` (`devices['Pixel 7']`, `devices['iPhone 15']`) | `playwright test` | CI E2E | luồng chính xanh cả hai |
 | Script reflow (Playwright) | viewport 320×800 cho mọi route: `scrollWidth <= clientWidth` | CI E2E | 0 route cuộn ngang |
 | `@axe-core/playwright` 4.13.0 (MPL-2.0) rule `target-size`, `meta-viewport` | quét trên project mobile | CI E2E | 0 vi phạm |
-| Lighthouse 13.5.0 (Apache-2.0) preset mobile | `lhci autorun` (mobile) audits `viewport`, `tap-targets`, `uses-responsive-images` | CI | không cảnh báo |
+| Lighthouse 13.9.0 (Apache-2.0) preset mobile | `lhci autorun` (mobile) audits `viewport-insight`, `target-size`, `image-delivery-insight` (tên ở Lighthouse 13, xác minh 2026-12-23) | CI | không cảnh báo |
 | stylelint 17.16.0 (MIT) | `media-feature-range-notation: context`, cấm số breakpoint cứng ngoài token | pre-commit | 0 lỗi |
 | Xcode Accessibility Inspector · Android Accessibility Scanner | audit touch target | Trước release mobile | 0 cảnh báo |
 | Device matrix thủ công | iOS + Android thật, luồng chính | Trước release (M/L) | biên bản `docs/qa/` |

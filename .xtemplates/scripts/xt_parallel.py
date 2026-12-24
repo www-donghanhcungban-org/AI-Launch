@@ -17,10 +17,12 @@ tick (`epoch_problem`, AUD-HAR-1006). Lệnh ghi sổ trong worktree song song e
 from __future__ import annotations
 
 import argparse
+import configparser
 import fnmatch
 import posixpath
 import re
 import sys
+import tomllib
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -58,6 +60,14 @@ LEDGER_COMMANDS = {
     "changelog": ("changelog_cmd", ("compile",)),
 }
 HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
+ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # = `xt.ROUTE_SEG_RE` (test đối chiếu)
+# Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): (khoá khai thư mục mảnh, thư mục mặc định).
+FOREIGN_FRAGMENTS = {"scriv": ("fragment_directory", "changelog.d"), "towncrier": ("directory", "newsfragments")}
+FOREIGN_TOML = ("pyproject.toml", "towncrier.toml")
+FOREIGN_INI = ("setup.cfg", "tox.ini", "scriv.ini", "changelog.d/scriv.ini")
+# Token Gate gọi đích danh một tệp/mô-đun test (AUD-DOC-150): đường có đuôi mã, hay mô-đun Python `a.test_x`.
+CODE_FILE_RE = re.compile(r"\.(?:py|js|jsx|ts|tsx|go|rs|sh|rb)$")
+TEST_MODULE_RE = re.compile(r"(?:\w+\.)*test_\w+(?:\.\w+)*")
 FENCE_MARKS = ("```", "~~~")
 
 
@@ -106,9 +116,10 @@ def _match(parts: list[str], segs: list[str]) -> bool:
         return True
     if segs[0] == "**":
         return any(_match(parts[i:], segs[1:]) for i in range(len(parts) + 1))
-    return (
-        bool(parts) and (parts[0] == segs[0] or fnmatch.fnmatchcase(parts[0], segs[0])) and _match(parts[1:], segs[1:])
-    )
+    if not parts:
+        return False
+    glob = not ROUTE_SEG_RE.fullmatch(segs[0])  # `[id]` là tên thư mục (AUD-HAR-690)
+    return (parts[0] == segs[0] or glob and fnmatch.fnmatchcase(parts[0], segs[0])) and _match(parts[1:], segs[1:])
 
 
 def _tree(core: ModuleType, base: Path) -> Optional[Tree]:
@@ -465,6 +476,80 @@ def fragments(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*.md") if not p.name.startswith(".") and p.name.lower() != "readme.md")
 
 
+def _toml_tools(path: Path) -> Doc:
+    """Bảng `[tool.*]` của tệp TOML; vắng hay hỏng → rỗng (mảnh vẫn bị kiểm)."""
+    try:
+        tools = tomllib.loads(path.read_text(encoding="utf-8")).get("tool")
+    except (OSError, ValueError):
+        return {}
+    return tools if isinstance(tools, dict) else {}
+
+
+def _ini_scriv(path: Path) -> Optional[Doc]:
+    """Mục `[scriv]`/`[tool.scriv]` của tệp INI; tệp riêng `scriv.ini` không có mục thì là cấu hình mặc định."""
+    ini = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        ini.read_string(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, configparser.Error):
+        return None
+    for name in ("scriv", "tool.scriv"):
+        if ini.has_section(name):
+            return dict(ini[name])
+    return {} if path.name == "scriv.ini" else None
+
+
+def foreign_fragments(root: Path) -> bool:
+    """`changelog.d/` ở `root` là thư mục mảnh của scriv/towncrier theo chính cấu hình của công cụ đó."""
+    found = [(tool, _toml_tools(root / name).get(tool)) for name in FOREIGN_TOML for tool in FOREIGN_FRAGMENTS]
+    found += [("scriv", _ini_scriv(root / name)) for name in FOREIGN_INI]
+    for tool, table in found:
+        key, default = FOREIGN_FRAGMENTS[tool]
+        folder = posixpath.normpath(str(table.get(key, default))) if isinstance(table, dict) else ""
+        if folder.split("/")[0] == FRAGMENT_DIR:  # cả thư mục con: `fragments` quét đệ quy
+            return True
+    return False
+
+
+def release_rows(core: ModuleType, base: Path) -> list[dict[str, str]]:
+    """Hàng BLOCKER khi cắt bản mà còn mảnh chưa gộp: thay đổi đã phát hành sẽ vắng trong CHANGELOG (AUD-HAR-690)."""
+    left = [] if foreign_fragments(base) else fragments(base / FRAGMENT_DIR)
+    if not left:
+        return []
+    why = f"{len(left)} mảnh `{FRAGMENT_DIR}/` chưa gộp — chạy `xt.py changelog compile` rồi commit"
+    return [core._release_row("changelog_fragments", "FAIL", why)]
+
+
+def _covers(token: str, path: str) -> bool:
+    """Token của Gate (đường, thư mục hay mô-đun chấm) chạy tệp `path`."""
+    token = token.split("::", 1)[0].removeprefix("./").rstrip("/")
+    stem = posixpath.splitext(path)[0]
+    if "/" not in token and TEST_MODULE_RE.fullmatch(token):
+        dotted = stem.replace("/", ".")
+        return f".{token}.".startswith(f".{dotted}.") or dotted.endswith(f".{token}")
+    return path == token or path.startswith(f"{token}/")
+
+
+def warn_untested(core: ModuleType, plan: Path) -> None:
+    """Sau `loop init`: task mở có tệp test trong `files:` mà Gate gọi đích danh test khác, không gọi nó → cảnh báo
+    (không chặn — AUD-DOC-150). Gate chạy cả bộ (không nêu tệp test nào) thì im."""
+    for task in core.parse_plan(plan) if plan.is_file() else []:
+        tokens = [w.strip("'\"") for w in str(task["gate"] or "").split()]
+        named = [
+            w
+            for w in (t.split("::", 1)[0] for t in tokens)
+            if (CODE_FILE_RE.search(w) and core._is_test_path(w)) or ("/" not in w and TEST_MODULE_RE.fullmatch(w))
+        ]
+        if task["state"] != " " or not named:
+            continue
+        missing = [
+            f
+            for f in task["files"]
+            if CODE_FILE_RE.search(f) and core._is_test_path(f) and not any(_covers(t, f) for t in tokens)
+        ]
+        if missing:
+            print(f"⚠ Gate không chạy tệp test của chính task — {task['id']}: {', '.join(missing)}", file=sys.stderr)
+
+
 def _split(lines: list[str]) -> tuple[list[str], Groups, list[str], bool]:
     """(dòng trước nhóm đầu, nhóm `### …` cùng dòng thân, tiêu đề khác `###`, khối mã còn mở) — bỏ qua tiêu đề trong khối mã."""
     lead: list[str] = []
@@ -524,6 +609,9 @@ def changelog_check(core: ModuleType, args: argparse.Namespace) -> int:
     """`changelog-check` + mảnh `changelog.d/` cạnh CHANGELOG (S-408): mảnh thay cho dòng trong `[Unreleased]`; không có
     thư mục mảnh → như trước."""
     folder = Path(args.file).parent / FRAGMENT_DIR
+    if folder.is_dir() and foreign_fragments(folder.parent):
+        print(f"- {FRAGMENT_DIR}/ của scriv/towncrier — bỏ qua mảnh.")
+        return int(core.cmd_changelog_check(args))
     errors = fragment_errors(core, folder)
     for e in errors:
         print(f"✗ {e}")

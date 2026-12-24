@@ -9975,18 +9975,7 @@ def _current_branch(cwd: Optional[str]) -> str:
 PUSH_ALL_WHY = (
     "push --all/--tags đẩy mọi nhánh/tag (gồm nhánh chính, tag phát hành; refspec glob/`:`/cấu hình push) — người duyệt"
 )
-GIT_CONFIG_READ = {
-    "--get",
-    "--get-all",
-    "--get-regexp",
-    "--list",
-    "-l",
-    "get",
-    "list",
-    "--unset",
-    "--unset-all",
-    "unset",
-}
+GIT_CONFIG_READ = set("--get --get-all --get-regexp --list -l get list --unset --unset-all unset".split())
 
 
 def _git_config(args: List[str]) -> Tuple[str, str]:
@@ -11479,7 +11468,7 @@ sys.exit(m.main())
 def isolated_python() -> List[str]:
     """Đầu lệnh python chạy `main()` của một file cho tiến trình con của guard — như `py_run` của _lib.sh: cách ly,
     biên dịch từ nguồn (không cache bytecode)."""
-    return [sys.executable, "-I", "-S", "-B", "-c", PY_LOADER]
+    return [sys.executable, "-X", "utf8", "-I", "-S", "-B", "-c", PY_LOADER]
 
 
 def merge_check(selector: List[str], root: str) -> Dict[str, object]:
@@ -13580,8 +13569,11 @@ MCP_MAIN_BRANCHES = frozenset({"main", "master", "refs/heads/main", "refs/heads/
 def _mcp_main_write_why(tool_name: str, tool_input: Dict[str, object]) -> str:
     """Tool MCP ghi file thành commit (`create_or_update_file`, `push_files`, `delete_file`) lên nhánh chính hay không nêu
     nhánh (= nhánh mặc định) → như `git push origin main` (ADR-0074, phản biện 2026-11-08: ruleset là lớp phía máy chủ,
-    guard là lớp chặn nhầm khi ruleset bị dời)."""
+    guard là lớp chặn nhầm khi ruleset bị dời). `delete_file` của server tệp là xoá tệp cục bộ: `mcp_local.py` xét."""
     branch = tool_input.get("branch")
+    forge = re.search(r"owner|repo|branch|workspace|project_?(?:id|key)|message|sha\b", " ".join(tool_input), re.I)
+    if not forge and tool_name.endswith("__delete_file") and "git" not in tool_name.lower():
+        return ""
     if MCP_COMMIT_RE.fullmatch(tool_name) and (not isinstance(branch, str) or branch.strip() in MCP_MAIN_BRANCHES):
         return f"Lệnh bị khung chặn (push thẳng nhánh chính qua MCP — khung yêu cầu đi qua PR): {tool_name}"
     return ""
@@ -25170,7 +25162,7 @@ def _pwsh_as_bash(cmd: str) -> str:
             t = shlex.quote(_pwsh_piece(m))
         elif t[0] in '"`':
             t = t.replace("`", "\\") if t[0] == '"' else t[1:]
-        out.append(t)
+        out.append(" }" if t == "}" else t)  # `{ 'A' > .env}`: `}` đóng khối, không thuộc tên tệp
     text = re.sub(r"(^|[;\n|({])[^\S\n]*&(?!&)", r"\1 ", "".join(out))
     for pat, new in PWSH_BASH_SUBS:
         text = pat.sub(new, text)
@@ -25207,11 +25199,30 @@ def _pwsh_as_lines(cmd: str) -> str:
     return "\n".join(dict.fromkeys(lines))
 
 
+def _beside(name: str, func: str, *args: object) -> Optional[str]:
+    """Chữ do `func` của `<name>.py` cạnh guard trả, biên dịch từ nguồn (D-307); tệp vắng, hỏng hay cụt → None."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    space: Dict[str, Any] = {"__name__": name}
+    with contextlib.suppress(Exception, SystemExit), open(path, "rb") as f:
+        exec(compile(f.read(), path, "exec", dont_inherit=True), space)
+        return said if isinstance(said := space[func](*args), str) else None
+    return None
+
+
+def _pwsh_plain(cmd: str) -> str:
+    """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
+    if (said := _beside("pwsh_plain", "plain", cmd)) is not None:
+        return said
+    LOST["pwsh_lost"] = True
+    return cmd
+
+
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
     """AUD-HAR-596: lệnh của tool PowerShell đọc ba cách — nguyên văn như bash, chữ viết lại cho bash (đường dẫn `\\`,
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
     try:
+        cmd = _pwsh_plain(cmd)
         out = bash_decision(cmd, root, cwd)
         for rewrite in (_pwsh_as_bash, _pwsh_as_lines):
             alt = rewrite(cmd) if out["decision"] != "deny" else ""
@@ -25258,18 +25269,9 @@ GH_API_HOSTS = frozenset({"api.github.com", "uploads.github.com"})
 GHES_API_RE = re.compile(r"api/(?:v3(?:/|$)|graphql/?$)", re.I)
 CURL_BODY_FLAGS: Tuple[str, ...] = ("-d", "--data", "--data-binary", "--data-raw", "--data-ascii", "--data-urlencode")
 CURL_BODY_FLAGS += ("--json", "-F", "--form", "--form-string")
-HTTPIE_VALUE_FLAGS: Tuple[str, ...] = ("-a", "--auth", "-A", "--auth-type", "-o", "--output", "--session")
-HTTPIE_VALUE_FLAGS += (
-    "--session-read-only",
-    "-p",
-    "--print",
-    "--timeout",
-    "--proxy",
-    "--cert",
-    "--cert-key",
-    "--verify",
-    "-s",
-    "--style",
+HTTPIE_VALUE_FLAGS: Tuple[str, ...] = tuple(
+    """-a --auth -A --auth-type -o --output --session --session-read-only -p --print --timeout --proxy
+    --cert --cert-key --verify -s --style""".split()
 )
 HTTPIE_ITEM_RE = re.compile(r"([^:=@]*)(:=@|=@|:=|==|=|@|:)(.*)", re.S)
 HTTP_METHOD_RE = re.compile(r"[A-Za-z]+")
@@ -25978,27 +25980,21 @@ BUDGET_REWRITE = (
     " — viết lại: tách thành nhiều lệnh đơn; không lồng shell/heredoc có mở rộng; nội dung dài → ghi file bằng công cụ "
     "Write rồi chạy file"
 )
-# Nhật ký quyết định của hook cho `xt.py loop stats` (AUD-HAR-199): chỉ ghi khi dự án có `.autopilot/` (vòng autopilot).
-GUARD_LOG = "guard-log.jsonl"
+GUARD_LOG = "guard-log.jsonl"  # nhật ký quyết định cho `xt.py loop stats` (AUD-HAR-199), chỉ khi có `.autopilot/`
 LOGGED_MODES = ("bash", "edit", "mcp")
 
 
 def _log_decision(mode: str, payload: Any, out: Dict[str, object], root: str) -> None:
-    """Nối `{ts, session, mode, decision, code}` vào `.autopilot/guard-log.jsonl`. Không có `.autopilot/` → không ghi;
-    lỗi ghi bỏ qua — đếm không được đổi quyết định hay làm kẹt hook (fail-open về luồng, ADR-0002)."""
+    """Nối `{ts, session, mode, decision, code}` cùng họ lệnh và băm (`guard_log.py`; mất tệp đó thì thiếu hai trường) vào
+    `.autopilot/guard-log.jsonl`. Không có `.autopilot/` → không ghi; lỗi ghi bỏ qua, quyết định không đổi (ADR-0002)."""
     d = os.path.join(root, ".autopilot")
     if mode not in LOGGED_MODES or not os.path.isdir(d):
         return
     session = payload.get("session_id") if isinstance(payload, dict) else None
-    rec = {
-        "ts": int(time.time()),
-        "session": str(session or "")[:80],
-        "mode": mode,
-        "decision": str(out.get("decision") or ""),
-        "code": str(out.get("code") or ""),
-    }
+    rec = {"ts": int(time.time()), "session": str(session or "")[:80], "mode": mode}
+    rec |= {"decision": str(out.get("decision") or ""), "code": decide(out).code}  # strict: `out` chưa mang mã
     with contextlib.suppress(OSError), open(os.path.join(d, GUARD_LOG), "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec) + "\n")
+        f.write((_beside("guard_log", "line", rec, payload) or json.dumps(rec)) + "\n")
 
 
 BRACE_OVERFLOW = "BRACE_OVERFLOW"
@@ -26135,13 +26131,13 @@ def apply_policy(out: Dict[str, object]) -> Dict[str, object]:
 
 
 PERMISSION_MODES = {"Bash": "bash", "Edit": "edit", "Write": "edit", "MultiEdit": "edit", "NotebookEdit": "edit"}
+PERMISSION_MODES["PowerShell"] = "bash"  # `_rule_decision` tự chọn `powershell_decision` theo `tool_name`
 
 
 def permission_mode(tool: object) -> str:
     """Chế độ guard cho tool của sự kiện PermissionRequest; tool khác → rỗng (không quyết)."""
-    if not isinstance(tool, str):
-        return ""
-    return PERMISSION_MODES.get(tool) or ("mcp" if tool.startswith("mcp__") else "")
+    name = tool if isinstance(tool, str) else ""
+    return PERMISSION_MODES.get(name) or ("mcp" if name.startswith("mcp__") else "")
 
 
 def permission_output(out: Dict[str, object]) -> str:
@@ -26168,16 +26164,14 @@ FAIL_WRITE_RE = re.compile(  # lệnh có xoá/ghi/đổi tệp: guard lỗi khi
     r"(?<![\w-])(?:rm|rmdir|unlink|shred|truncate|mv|cp|dd|ln|install|rsync|tar|tee|sed|perl|chmod|chown|find)(?![\w-])"
     r"|>|\bgit\s+(?:clean|checkout|restore|reset)\b"
 )
-FAIL_WRITE_WHY = (
-    "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016) — không cho qua khi chưa đọc được; viết lại lệnh đơn giản hơn"
-    " hoặc ghi script bằng Write rồi chạy"
-)
+FAIL_WRITE_WHY = "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016); viết lại lệnh đơn giản hơn"
+BLIND_WHY = "guard lỗi khi đọc lời gọi"
 
 
 def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, object]:
-    """Quyết định khi guard ném lỗi: fail-open về luồng (ADR-0002), trừ merge/`gh api` và tool MCP merge (payload đọc
-    được — stdin rác không phải lời gọi tool, LOOP-HARNESS-018) → hỏi; lệnh Bash có xoá/ghi tệp (`FAIL_WRITE_RE`) → chặn
-    (fail-closed về hành động, AUD-SEC-1016); tool MCP ghi PR/commit khác cho qua (D-057)."""
+    """Quyết định khi guard ném lỗi: merge/`gh api` và tool MCP merge → hỏi; lệnh Bash có xoá/ghi tệp (`FAIL_WRITE_RE`) →
+    chặn (AUD-SEC-1016); lời gọi khác không quyết. Cờ `failed` để hook, adapter xét tiếp (ADR-0185): lý do có thể trích chữ
+    của lệnh nên không dò lý do. Stdin rác không phải lời gọi tool nên không có cờ (LOOP-HARNESS-018)."""
     tool = payload.get("tool_name") if isinstance(payload, dict) else None
     if (mode == "mcp" and isinstance(tool, str) and MCP_MERGE_RE.fullmatch(tool)) or (
         mode == "bash" and isinstance(cmd, str) and MERGE_CMD_RE.search(cmd)
@@ -26187,13 +26181,16 @@ def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, obje
             "reason": f"guard lỗi khi kiểm merge/ghi GitHub — {UNVERIFIED_ASK}",
             "code": UNPARSED,
             "confidence": "unsure",
+            "failed": True,
         }
     if mode == "bash" and isinstance(cmd, str) and FAIL_WRITE_RE.search(cmd):  # AUD-SEC-1016: hành động nguy hiểm
-        return {"decision": "deny", "reason": FAIL_WRITE_WHY, "code": BUDGET, "confidence": "unsure"}
-    return {"decision": ""}
+        return {"decision": "deny", "reason": FAIL_WRITE_WHY, "code": BUDGET, "confidence": "unsure", "failed": True}
+    acted = cmd or (isinstance(payload, dict) and payload.get("tool_input"))
+    return {"decision": "", **({"reason": BLIND_WHY, "code": UNPARSED, "failed": True} if acted else {})}
 
 
-NUL_FIELDS = ("decision", "reason", "commit", "no_verify", "commit_dir", "commit_alone")  # trường mới nối cuối
+NUL_FIELDS = ("decision", "reason", "commit", "no_verify", "commit_dir", "commit_alone", "failed", "pwsh_lost")
+LOST: Dict[str, object] = {}  # `pwsh_lost`: `pwsh_plain.py` không dùng được, hook báo (ADR-0185); trường mới nối cuối
 # Lệnh có ký tự này (kể cả trong nháy: `$(…)` trong nháy kép vẫn chạy) thì không khẳng định được là commit đứng một mình.
 # `#`: shlex coi `#` giữa từ là chú thích và cắt phần sau, bash thì không (`-m fix#12 --interactive < feed`).
 _COMMIT_ALONE_BAD = re.compile(r"[$`\n\r\\#]")
@@ -26238,7 +26235,7 @@ def _rule_decision(mode: str, payload: Any, root: str) -> Dict[str, object]:
         powershell = str(payload.get("tool_name")).lower() == "powershell"
         res = (powershell_decision if powershell else bash_decision)(cmd, root, cwd)
         if res.get("commit"):
-            res["commit_alone"] = commit_alone(cmd)
+            res["commit_alone"] = commit_alone(cmd.translate(PWSH_TYPO) if powershell else cmd)
         return res
     if mode == "edit":
         path = tool_input.get("file_path") or tool_input.get("notebook_path")  # NotebookEdit (AUD-HAR-036)
@@ -26293,7 +26290,7 @@ def _core_output(out: Dict[str, object]) -> int:
     """Đầu ra `core`: JSON `{decision: allow|deny, code, reason}` đã qua chính sách mặc định (không `ask` — Codex/Cursor không
     cưỡng chế `ask`); deny → exit 2 (công cụ đọc exit chặn được) và lý do ở stderr."""
     out = apply_policy(out)
-    deny = out.get("decision") == "deny"
+    deny = out.get("decision") == "deny" or bool(out.get("failed"))
     doc = {"decision": "deny" if deny else "allow", "code": out.get("code"), "reason": out.get("reason") or ""}
     sys.stdout.write(json.dumps(doc, ensure_ascii=False))
     if deny:
@@ -26311,15 +26308,18 @@ def main() -> int:
         sys.stderr.write(f"✗ {why}\n" if why else "")
         return 1 if why else 0
     payload: Any = None
+    raw: Any = None
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        raw = getattr(sys.stdin, "buffer", sys.stdin).read()  # byte: bảng mã của máy có thể không đọc được UTF-8
+        payload = json.loads(raw or "{}")
         if mode == "core":
             out = _core_decision(payload)
         else:
             if mode == "permission":
                 mode = permission_mode(payload.get("tool_name"))
             out = _rule_decision(mode, payload, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-    except Exception:  # fail-open về luồng: lỗi của hook không được kẹt phiên — trừ merge (AUD-SEC-032)
+    except Exception:  # stdin rác không được kẹt phiên; lời gọi tool mà không đọc được thì là guard lỗi (ADR-0185)
+        payload = {"tool_input": True} if payload is None and '"tool' in str(raw) else payload
         out = _failure_decision(mode, payload, _payload_cmd(payload))
     if sys.argv[1:2] == ["core"]:
         return _core_output(out)
@@ -26328,11 +26328,11 @@ def main() -> int:
     auto = isinstance(payload, dict) and payload.get("permission_mode") == "auto" and out.get("decision") == "allow"
     out = {**out, "decision": "", "reason": "", "code": NO_OBJECTION} if auto else out  # ADR-0128: Auto không allow
     if sys.argv[1:2] == ["permission"]:  # PermissionRequest lặp lại quyết định PreToolUse — không ghi log lần hai
-        sys.stdout.write(permission_output(out))
-        return 0
+        sys.stdout.write("ok\n" * (len(sys.argv) > 2) + permission_output(out))  # `ok`: đã xét, không phải python3 giả
+        return 3 if out.get("failed") else 0  # `permission-request.sh` chuyển cho `fence.sh`
     _log_decision(mode, payload, out, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     if sys.argv[2:3] == ["nul"]:
-        sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field(out.get(k)) for k in NUL_FIELDS)]))
+        sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field((out | LOST).get(k)) for k in NUL_FIELDS)]))
     else:
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
     return 0

@@ -4,7 +4,7 @@
 Lệnh:
   validate                      Kiểm quy ước toàn khung (frontmatter, ID, liên kết, hồ sơ/gói ngành).
   list [profiles|industries|modules]
-  compose --profile P [--industry I ...] [--scale S|M|L] [--include-may] [--add MODULE ...] [--out FILE] [--full]
+  compose --profile P|--refresh [--industry I ...] [--scale S|M|L] [--include-may] [--add MODULE ...] [--out FILE] [--full]
                                 Ghép blueprint theo quy mô và tạo backlog riêng, hoặc dùng --full để ghép chung.
   blueprint-status FILE [--strict] [--run] [--json]
                                 Đếm mục đạt, mở và miễn. --run kiểm lại mục đạt. --strict kiểm MUST và Gate.
@@ -43,7 +43,7 @@ Lệnh:
                                 License gói đã cài của file requirements ghim (mặc định requirements-dev.txt) đối chiếu
                                 allowlist license-allow.json; vi phạm/ngoại lệ quá hạn → exit 1 (BASE-DEP-005).
   static-check KIND [PATH…] [--opt K=V]… [--json]
-                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence; 0 sạch,
+                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout; 0 sạch,
                                 1 có phát hiện, 2 dùng sai.
   progress-check [FILE]         PROGRESS.md: ≤ 8 800 ký tự (dòng 1 + mục ưu tiên > 5 000: cảnh báo), đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
   prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--json]
@@ -55,13 +55,13 @@ Lệnh:
                                 mục nào ≠ 0 — `lint` của xt.yaml dùng (T-1714).
   audit plan [--blueprint F] [--status F] [--json]
                                 Dò stack → nhóm audit áp dụng/rút gọn/N/A, công cụ có/thiếu, bằng chứng blueprint cũ, nhóm cần quét lại.
-  audit check STATUS [--strict] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
+  audit check STATUS [--strict] [--today D] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
   feedback add --kind K --id ID --symptom S --fix F [--repro R] [--suggest X]  Ghi lỗi và cách sửa vào FB-NNN.md.
   feedback collect [--blueprint F]  Gom MUST bị miễn và lý do autopilot bị chặn thành FB-NNN (không trùng).
   feedback list [DIR] [--json]  Liệt kê phản hồi.
   feedback aggregate --from DỰ_ÁN=GỐC_REPO|THƯ_MỤC ... [--json]  Gộp phản hồi theo (loại, ID), đánh dấu đủ ngưỡng sửa.
   feedback enforce [check|run|revert] [--report F] [--only ENF-NNN] [--json]  Kiểm báo cáo lỗi lịch sử đã sửa; chạy regression/gỡ sửa.
-  registry [--file F] [--json] [--today D] [--strict]  Kiểm phiên bản và hạn ngoại lệ ở docs/ops/registry.json.
+  registry [--file F] [--json] [--today D] [--strict] [--usage]  Phiên bản, mức dùng, hạn ngoại lệ ở docs/ops/registry.json.
   release-sign --note TEXT [--file F]  Agent ký §5 GO-NO-GO khi được cấu hình và đã qua cổng (ADR-0074).
   deploy status [--env E] [--json]  Đọc sổ triển khai (ADR-0077).
   merge-check [--pr PR] [--pr-json F] [--json]
@@ -212,31 +212,10 @@ ITEM_LIKE_RE = re.compile(r"^- \[[ xX~]\] `[A-Z][A-Z0-9-]*`")
 LOOSE_ITEM_RE = re.compile(
     r"^\s*[-*+]\s*\[[^\]]{0,2}\]\s*[`*_]{0,3}(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{2,}|T-\d+)(?![A-Za-z0-9])"
 )
-MUST_COUNT_RE = re.compile(r"^\|\s*MUST\s*\|\s*(\d+)\s*\|\s*$", re.M)
 FRONT_BLOCK_RE = re.compile(r"\A---\n(.*?)\n---\n", re.S)
-BACKLOG_KEY_RE = re.compile(r"^backlog:[ \t]*(\S+)[ \t]*$", re.M)  # BLUEPRINT.md khai file SHOULD/MAY (ADR-0012)
-# Lý do miễn trừ: `— Miễn: <lý do>` (hoặc `(Miễn: …)`) ở phần ghi chú — sau `· Nguồn:` cuối nếu có, vì chữ của mục có thể
-# tự chứa "— Miễn:" (LOOP-HARNESS-007).
-WAIVER_RE = re.compile(r"(?:[—–-]|\()\s*Miễn\s*:\s*[^\s)]")
-# `[~]` có hai nghĩa (LOOP-STOP-024, rà stored 23 2026-10-16): `— Không áp dụng: <điều kiện>` — mục không áp vào dự án
-# (agent ghi được, kiểm lại được); `— Miễn: <lý do>` — mục CÓ áp dụng mà bỏ/hoãn: ở mức MUST phải kèm lời chủ dự án
-# `Duyệt: "<trích nguyên văn>" <YYYY-MM-DD>` hoặc link tới comment/issue. Im lặng không phải duyệt.
-NA_RE = re.compile(r"(?:[—–-]|\()\s*Không áp dụng\s*:\s*[^\s)]")
-APPROVAL_RE = re.compile(r"Duyệt\s*:\s*(?:[\"“][^\"”]{3,}[\"”]\s*\(?\d{4}-\d{2}-\d{2}|https?://\S+)")
-# `·` cũng là dấu ghi chú: dự án hay nối `· Bằng chứng: …` sau `· Nguồn:` như chữ của khung (hotel-manager, 3.1.0).
-LOOSE_NOTE_RE = re.compile(r"\s(?:[—–-]{1,2}\s*|·\s*|\()(?:Bằng chứng|Miễn|Không áp dụng|Thiếu|Kiểm)\s*:.*$")
-# Lệnh kiểm máy của mục `[x]` trong blueprint dự án: `— Kiểm: `<lệnh>`` ở phần ghi chú (sau `· Nguồn:` cuối) —
-# `blueprint-status --run`/`loop verify` chạy lại, exit ≠ 0 = mục chưa đạt dù đã tick (LOOP-DESIGN-023). Chữ của mục
-# dùng `→ Kiểm:` (mũi tên) nên không nhầm với ghi chú của dự án.
-CHECK_CMD_RE = re.compile(r"(?:[—–-]|\()\s*Kiểm\s*:\s*`([^`\n]+)`")
-CHECK_NOTE_END_RE = re.compile(r"\s(?:[—–-]{1,2}|\()\s*(?:Bằng chứng|Miễn|Không áp dụng|Thiếu)\s*:")  # ghi chú kế
-CHECK_NOTE_RE = re.compile(
-    r"(?:[—–-]|\()\s*Kiểm\s*:"
-)  # có ghi chú Kiểm: mà không có lệnh trong backtick → lỗi, không im lặng
 PLAN_SKIP_RE = re.compile(r"(?i)(?:Bỏ|Miễn|Lý do)\s*:\s*\S")
 PREFIX_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-LINK_SUB_RE = re.compile(r"(\[[^\]]*\])\(([^)\s]+)\)")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 TASK_ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{3,}$")
@@ -690,6 +669,10 @@ def validate(root: Path) -> List[str]:
         errors += _check_applies_to(d, where, profile_slugs)
         errors += _check_slug_modules(d, where, slugs, by_rel)
         errors += _check_links(d, where, links)
+    law_errors = _sibling_imports("xt_law_status").law_errors  # T-5803: MUST/SHOULD dẫn văn bản hết hiệu lực
+    errors += law_errors(root, ((d.rel, i.line, i.level, i.text) for d in docs for i in d.items))
+    claim_errors = _sibling_imports("xt_measure_claim").claim_errors  # T-5834: Kiểm phải đo đúng điều mục đòi
+    errors += claim_errors((d.rel, i.line, i.level, i.text) for d in docs for i in d.items)
     return errors + _check_refs(docs, ids) + _check_readmes(root) + _check_readme_tag(root)
 
 
@@ -783,259 +766,26 @@ def effective_level(item: Item, scale: str, doc_kind: str = "baseline", essentia
     return item.level
 
 
-def find_by_slug(docs: List[Doc], kind: str, slug: str) -> Optional[Doc]:
-    for d in docs:
-        if d.kind == kind and str(d.meta.get("slug")) == slug:
-            return d
-    return None
+def _blueprint_part(name: str, with_core: bool = True, module: str = "xt_blueprint") -> Callable[..., Any]:
+    """Tên cũ của nhóm ghép: gọi `<module>.<name>`, kèm mô-đun này làm `core` khi hàm cần (T-5805). Nạp lúc gọi, để
+    lệnh khác chạy được khi `xt.py` đứng một mình."""
+
+    def call(*args: Any, **kwargs: Any) -> Any:
+        _sibling_imports()
+        core = (sys.modules[__name__],) if with_core else ()
+        return getattr(importlib.import_module(module), name)(*core, *args, **kwargs)
+
+    return call
 
 
-def _pick_sources(docs: List[Doc], profile: str, industries: List[str]) -> Tuple[Doc, List[Doc]]:
-    """Hồ sơ + các gói ngành theo slug; không có thì thoát kèm gợi ý lệnh `list`."""
-    prof = find_by_slug(docs, "profile", profile)
-    if prof is None:
-        raise SystemExit(f"Không có hồ sơ '{profile}'. Xem: xt.py list profiles")
-    inds: List[Doc] = []
-    for s in industries:
-        ind = find_by_slug(docs, "industry", s)
-        if ind is None:
-            raise SystemExit(f"Không có gói ngành '{s}'. Xem: xt.py list industries")
-        inds.append(ind)
-    return prof, inds
-
-
-def _applies(d: Doc, profile: str, extra_rels: Set[str]) -> bool:
-    """Module có áp dụng cho hồ sơ không? `--add` là lựa chọn có chủ đích của người dùng → bỏ lọc `applies_to`."""
-    if d.rel in extra_rels:
-        return True
-    at = _as_list(d.meta.get("applies_to"))
-    return not at or "all" in at or profile in at
-
-
-def _compose_order(docs: List[Doc], profile: str, prof: Doc, inds: List[Doc], extra: List[str]) -> List[Doc]:
-    """Thứ tự ghép: baseline → module (hồ sơ, ngành, `--add`) → hồ sơ → ngành; bỏ trùng, lọc `applies_to`."""
-    by_rel = {d.rel: d for d in docs}
-    baseline = sorted((d for d in docs if d.kind == "baseline"), key=lambda d: d.rel)
-    patterns: List[str] = []
-    for src in [prof, *inds]:
-        patterns.extend(_as_list(src.meta.get("modules")))
-    patterns.extend(extra)
-    mods, missing = resolve_modules(patterns, by_rel)
-    bad_extra = [m for m in missing if m in extra]
-    if bad_extra:
-        raise SystemExit("Module --add không tồn tại: " + ", ".join(bad_extra) + " (xem: xt.py list modules)")
-
-    extra_rels = {d.rel for d in resolve_modules(extra, by_rel)[0]}
-    ordered: List[Doc] = []
-    seen = set()
-    for d in [*baseline, *mods, prof, *inds]:
-        if d.rel in seen:
-            continue
-        if d.kind in ("module", "baseline", "standard") and not _applies(d, profile, extra_rels):
-            continue
-        seen.add(d.rel)
-        ordered.append(d)
-    return ordered
-
-
-def _compose_sections(
-    root: Path,
-    ordered: List[Doc],
-    scale: str,
-    include_may: bool,
-    levels: Tuple[str, ...] = LEVELS,
-    features: Sequence[str] = (),
-) -> Tuple[List[str], Dict[str, int]]:
-    """Mỗi tài liệu có mục thành một phần `### tiêu đề` + danh sách mục ở mức hiệu lực theo quy mô; đếm theo mức.
-    `levels`: chỉ in mục ở các mức này (đếm vẫn đủ); phần không còn mục nào thì bỏ. `features`: fact bật (ADR-0030)."""
-    counts = {lv: 0 for lv in LEVELS}
-    sections: List[str] = []
-    for d in ordered:
-        rows = []
-        ess = essential_ids(d, features)
-        for it in d.items:
-            lv = effective_level(it, scale, d.kind, it.id in ess)
-            if lv == "MAY" and not include_may:
-                continue
-            counts[lv] += 1
-            if lv in levels:
-                rows.append(f"- [ ] `{it.id}` **{lv}** {_rebase_links(it.text, f'{d.rel}.md', _rel_link(root))}")
-        if not rows:
-            continue
-        link = f"{_rel_link(root)}/{d.rel}.md"
-        sections.append(f"### {d.title}\n\nNguồn khung: [`{d.rel}.md`]({link})\n\n" + "\n".join(rows))
-    return sections, counts
-
-
-def _compose_header(
-    profile: str,
-    ind_slugs: List[str],
-    extra: List[str],
-    scale: str,
-    today: str,
-    counts: Dict[str, int],
-    include_may: bool,
-    link_root: str,
-    backlog: Optional[str] = None,
-    features: Sequence[str] = (),
-) -> List[str]:
-    """Frontmatter + đầu trang + bảng đếm mục của BLUEPRINT.md (các dòng, chưa nối). `backlog`: tên file SHOULD/MAY.
-    `features`: fact đã bật (ADR-0030) — chỉ in khi có, để blueprint ghép không `--feature` giữ nguyên từng byte."""
-    ind_names = ", ".join(ind_slugs) or "(không)"
-    # xt.py nằm cạnh framework/ theo cùng gốc liên kết: dự án đích `.xtemplates/scripts/xt.py`, repo khung `scripts/xt.py`.
-    xt_cmd = posixpath.join(posixpath.dirname(link_root), "scripts", "xt.py")
-    header = [
-        "---",
-        "title: Blueprint dự án",
-        "kind: blueprint",
-        f"profile: {profile}",
-        f"industries: [{', '.join(ind_slugs)}]",
-        f"extra: [{', '.join(extra)}]",
-        f"scale: {scale}",
-        f"generated: {today}",
-        *([f"backlog: {backlog}"] if backlog else []),
-        *([f"features: [{', '.join(features)}]"] if features else []),
-        "---",
-        "",
-        "# Blueprint dự án",
-        "",
-        f"> Sinh bởi `xt.py compose` ngày {today} — hồ sơ **{profile}**, ngành **{ind_names}**, quy mô **{scale}**.",
-        "> Trạng thái: `[ ]` chưa · `[x]` đạt kèm `— Kiểm: `<lệnh chạy lại được>`` (không có lệnh thì `— Bằng chứng: <file|URL>`)",
-        "> · `[~]` kèm `— Không áp dụng: <điều kiện>` hoặc",
-        '> `— Miễn: <lý do>` (MUST thêm `Duyệt: "<lời chủ dự án>" <ngày>` hoặc link — LOOP-STOP-024).',
-        f"> Kiểm tiến độ: `python3 {xt_cmd} blueprint-status BLUEPRINT.md --strict --run` (còn MUST chưa đạt hoặc lệnh kiểm",
-        "> đỏ → exit 1; `loop verify` chạy lại cùng các lệnh trước khi autopilot dừng — LOOP-DESIGN-023).",
-        *(
-            [
-                f"> File này chỉ chứa MUST ở quy mô {scale}; SHOULD/MAY ở [`{backlog}`]({backlog}) — không chặn verdict,"
-                " `blueprint-status` đọc cả hai, ghép lại thì mục chuyển file theo ID (ADR-0012)."
-            ]
-            if backlog
-            else []
-        ),
-        *(
-            [
-                f"> Feature: {', '.join(features)} — mục thiết yếu của các fact này là MUST ở quy mô M dù ghi `MUST@L`;"
-                " ghép lại phải truyền lại đúng `--feature` (ADR-0030)."
-            ]
-            if features
-            else []
-        ),
-        "",
-        "| Mức | Số mục |",
-        "|---|---|",
-        f"| MUST | {counts['MUST']} |",
-        f"| SHOULD | {counts['SHOULD']} |",
-    ]
-    if include_may:
-        header.append(f"| MAY | {counts['MAY']} |")
-    header.append("")
-    return header
-
-
-def compose(
-    root: Path,
-    profile: str,
-    industries: List[str],
-    scale: str,
-    include_may: bool,
-    today: Optional[str] = None,
-    extra: Optional[List[str]] = None,
-    features: Optional[List[str]] = None,
-    promoted: Optional[List[str]] = None,
-) -> str:
-    """Blueprint một file mọi mức. `features`/`promoted`: như `compose_split`."""
-    extra = extra or []
-    feats = norm_features(features)
-    ordered, ind_slugs = _compose_sources(root, profile, industries, extra)
-    today = today or _dt.date.today().isoformat()
-    sections, counts = _compose_sections(root, ordered, scale, include_may, features=feats)
-    header = _compose_header(profile, ind_slugs, extra, scale, today, counts, include_may, _rel_link(root), None, feats)
-    if promoted is not None:
-        promoted.extend(essential_promoted(ordered, scale, feats))
-    return "\n".join(header) + "\n" + "\n\n".join(sections) + "\n"
-
-
-def norm_features(features: Optional[Iterable[str]]) -> List[str]:
-    """Fact theo thứ tự `FEATURE_FACTS`, bỏ trùng — ghép hai lần cùng tập fact ra cùng byte; fact lạ → SystemExit."""
-    given = set(features or [])
-    unknown = sorted(given - set(FEATURE_FACTS))
-    if unknown:
-        raise SystemExit(f"Feature không hỗ trợ: {', '.join(unknown)} (chọn trong: {', '.join(FEATURE_FACTS)})")
-    return [f for f in FEATURE_FACTS if f in given]
-
-
-def essential_promoted(ordered: List[Doc], scale: str, features: Sequence[str]) -> List[str]:
-    """ID mục lên MUST nhờ fact (so với ghép không `--feature`) — báo cáo diff MUST/SHOULD của ADR-0030."""
-    out: List[str] = []
-    for d in ordered:
-        ess = essential_ids(d, features)
-        out.extend(
-            it.id
-            for it in d.items
-            if effective_level(it, scale, d.kind, it.id in ess) != effective_level(it, scale, d.kind)
-        )
-    return out
-
-
-def _compose_sources(root: Path, profile: str, industries: List[str], extra: List[str]) -> Tuple[List[Doc], List[str]]:
-    """Tài liệu theo thứ tự ghép + slug gói ngành; khung lỗi/hồ sơ lạ → SystemExit."""
-    docs, errors = load_docs(root)
-    if errors:
-        raise SystemExit("Khung có lỗi, chạy 'xt.py validate' trước:\n  " + "\n  ".join(errors[:20]))
-    prof, inds = _pick_sources(docs, profile, industries)
-    return _compose_order(docs, profile, prof, inds, extra), [str(i.meta.get("slug")) for i in inds]
-
-
-def compose_split(
-    root: Path,
-    profile: str,
-    industries: List[str],
-    scale: str,
-    include_may: bool,
-    today: Optional[str] = None,
-    extra: Optional[List[str]] = None,
-    backlog_name: str = "BLUEPRINT-BACKLOG.md",
-    features: Optional[List[str]] = None,
-    promoted: Optional[List[str]] = None,
-) -> Tuple[str, str]:
-    """ADR-0012: (BLUEPRINT.md chỉ MUST hiệu lực ở quy mô, backlog SHOULD/MAY). Agent đọc file chính mỗi vòng; quy mô
-    chỉ đổi nhãn nên bản một file nặng như nhau ở S/M/L (web-app + ecommerce ~690 KB), MUST ở S chỉ ~40 KB.
-    `features`: fact của dự án (ADR-0030); có `promoted` thì thêm ID mục thiết yếu được đưa lên MUST."""
-    extra = extra or []
-    feats = norm_features(features)
-    ordered, ind_slugs = _compose_sources(root, profile, industries, extra)
-    today = today or _dt.date.today().isoformat()
-    link_root = _rel_link(root)
-    must, counts = _compose_sections(root, ordered, scale, include_may, ("MUST",), feats)
-    rest, _ = _compose_sections(root, ordered, scale, include_may, ("SHOULD", "MAY"), feats)
-    header = _compose_header(
-        profile, ind_slugs, extra, scale, today, counts, include_may, link_root, backlog_name, feats
-    )
-    if promoted is not None:
-        promoted.extend(essential_promoted(ordered, scale, feats))
-    bl_header = [
-        "---",
-        "title: Blueprint dự án — backlog SHOULD/MAY",
-        "kind: blueprint-backlog",
-        f"scale: {scale}",
-        f"generated: {today}",
-        "---",
-        "",
-        "# Blueprint dự án — backlog SHOULD/MAY",
-        "",
-        f"> Sinh cùng blueprint chính bởi `xt.py compose` ngày {today}, quy mô **{scale}** (ADR-0012). Mục ở đây không",
-        "> chặn verdict; làm khi còn ngân sách. Trạng thái như blueprint chính: `[x]` đạt kèm bằng chứng · `[~]` miễn",
-        "> trừ ghi `— Miễn: <lý do>` / `— Không áp dụng: <điều kiện>`. Đổi quy mô thì ghép lại: mục chuyển file theo ID.",
-        "",
-        "| Mức | Số mục |",
-        "|---|---|",
-        f"| SHOULD | {counts['SHOULD']} |",
-        *([f"| MAY | {counts['MAY']} |"] if include_may else []),
-        "",
-    ]
-    main = "\n".join(header) + "\n" + "\n\n".join(must) + "\n"
-    return main, "\n".join(bl_header) + "\n" + "\n\n".join(rest) + "\n"
+compose, compose_split, compose_write = map(_blueprint_part, ("compose", "compose_split", "compose_write"))
+compose_scale, cmd_compose, carry_states = map(_blueprint_part, ("compose_scale", "cmd_compose", "carry_states"))
+_compose_sections, _old_features, _old_scale, blueprint_config = map(
+    _blueprint_part, ("_compose_sections", "_old_features", "_old_scale", "blueprint_config")
+)
+find_by_slug, _backlog_path, _norm_rev, _rebase_links = (
+    _blueprint_part(name, with_core=False) for name in ("find_by_slug", "_backlog_path", "_norm_rev", "_rebase_links")
+)
 
 
 def _note_segment(line: str) -> str:
@@ -1044,102 +794,8 @@ def _note_segment(line: str) -> str:
     return line[i:] if i >= 0 else line
 
 
-def _carried_note(old_line: str, new_line: str) -> str:
-    """Ghi chú dự án thêm sau chữ của mục: chữ không đổi → giữ NGUYÊN phần đuôi (mọi định dạng); chữ đổi → tìm ghi chú
-    `— Bằng chứng/Miễn/Thiếu:` (cả `-`, `–`, `(Miễn: …)`) trong phần ghi chú."""
-    old_body, new_body = old_line[5:], new_line[5:]
-    if old_body.startswith(new_body):
-        return old_body[len(new_body) :]
-    seg = _note_segment(old_line)
-    nm = LOOSE_NOTE_RE.search(seg)
-    return nm.group(0) if nm else ""
-
-
 NORM_TAIL_RE = re.compile(r"\s+(?:→\s*Kiểm:|·\s*Nguồn:)")
 STALE_NOTE_RE = re.compile(r"— Cũ \(rev ([0-9a-f]{8}), trước đó \[([x~])\]\)")
-
-
-def _normative(m: "re.Match[str]") -> str:
-    """Phần quy phạm của mục: chữ yêu cầu TRƯỚC `→ Kiểm:`/`· Nguồn:` — đổi chữ là đổi yêu cầu (REC-06). Mức MUST/SHOULD và
-    ngưỡng quy mô KHÔNG tính (đổi quy mô chuyển mức mà yêu cầu giữ nguyên — ADR-0012: bằng chứng cũ vẫn đúng); đổi cách
-    kiểm hoặc nguồn cũng không làm bằng chứng cũ hết giá trị."""
-    parts = NORM_TAIL_RE.split(m["text"], maxsplit=1)
-    head = STALE_NOTE_RE.split(parts[0], maxsplit=1)[0]
-    note = LOOSE_NOTE_RE.search(head) if len(parts) == 1 else None  # chỉ mục KHÔNG đuôi: thân có thể tự nhắc `— Miễn:`
-    return (head[: note.start()] if note else head).strip()
-
-
-def _norm_rev(norm: str) -> str:
-    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:8]
-
-
-def _carry_line(
-    line: str,
-    m: "re.Match[str]",
-    old: Tuple[str, str, str],
-    dropped: Optional[List[str]],
-    stale: Optional[List[str]],
-) -> Tuple[str, int]:
-    """Một mục có ở cả hai bản: (dòng mới đã mang trạng thái/ghi chú, 1 nếu có mang). `old` = (ô, dòng cũ, phần quy phạm cũ)."""
-    state, old_line, old_norm = old
-    if state != " " and old_norm != _normative(m):  # đổi yêu cầu: không mang `[x]`/`[~]` sang (REC-06)
-        if stale is not None:
-            stale.append(m["id"])
-        return f"{line} — Cũ (rev {_norm_rev(old_norm)}, trước đó [{state.lower()}])", 1
-    note = _carried_note(old_line, line)
-    if dropped is not None and state != " " and not note and old_line[5:] != line[5:]:
-        dropped.append(m["id"])
-    if (state, note) != (" ", ""):
-        return f"- [{state}]{line[5:]}{note}", 1
-    return line, 0
-
-
-def carry_states(
-    old: str,
-    new: str,
-    framework_ids: Optional[Set[str]] = None,
-    dropped: Optional[List[str]] = None,
-    stale: Optional[List[str]] = None,
-) -> Tuple[str, int]:
-    """Chuyển ô trạng thái + ghi chú (— Bằng chứng/Miễn/Thiếu: …) từ blueprint cũ sang bản ghép mới theo ID.
-    Có `framework_ids`: mục cũ có ID KHÔNG thuộc khung (mục riêng của dự án) được giữ nguyên ở cuối, không mất im lặng.
-    Có `dropped`: thêm ID mục `[x]`/`[~]` mà chữ đổi và không tìm được ghi chú để mang theo — người gọi cảnh báo.
-    Chữ yêu cầu (phần quy phạm) đổi (REC-06, T-1505): mục `[x]`/`[~]` KHÔNG mang trạng thái sang — về `[ ]` kèm
-    `— Cũ (rev <8 hex của chữ yêu cầu cũ>, trước đó [x|~])`, ID vào `stale` (bằng chứng cũ không chứng minh yêu cầu mới)."""
-    prev: Dict[str, Tuple[str, str, str]] = {}
-    for line in unicodedata.normalize("NFC", old).splitlines():
-        m = ITEM_RE.match(line)
-        if m:
-            prev[m["id"]] = (m["state"], line, _normative(m))
-    kept, lines, new_ids = 0, [], set()
-    for line in unicodedata.normalize("NFC", new).splitlines():  # cả hai phía NFC (AUD-HAR-070)
-        m = ITEM_RE.match(line)
-        if m:
-            new_ids.add(m["id"])
-            if m["id"] in prev:
-                line, hit = _carry_line(line, m, prev[m["id"]], dropped, stale)
-                kept += hit
-        lines.append(line)
-    own = [ln for i, (_, ln, _n) in prev.items() if framework_ids is not None and i not in new_ids | framework_ids]
-    if own:
-        lines += ["", "## Mục riêng của dự án (giữ từ bản trước khi ghép lại)", "", *own]
-    return "\n".join(lines) + "\n", kept
-
-
-def _rebase_links(text: str, doc_rel: str, link_root: str) -> str:
-    """Liên kết tương đối trong mục (tính từ file module) -> tính từ BLUEPRINT.md qua link_root. `doc_rel`: đường file
-    module CÓ `.md` (`Doc.rel` thì không — anchor nội trang thiếu đuôi thành link gãy, bản vá 3.30.1)."""
-    base = posixpath.dirname(doc_rel)
-
-    def sub(m: "re.Match[str]") -> str:
-        target = m.group(2)
-        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("/"):
-            return m.group(0)
-        if target.startswith("#"):  # anchor nội trang của module: sang BLUEPRINT phải trỏ về chính file module
-            return f"{m.group(1)}({link_root}/{doc_rel}{target})"
-        return f"{m.group(1)}({link_root}/{posixpath.normpath(posixpath.join(base, target))})"
-
-    return LINK_SUB_RE.sub(sub, text)
 
 
 def _rel_link(root: Path) -> str:
@@ -1147,108 +803,19 @@ def _rel_link(root: Path) -> str:
     return os.environ.get("XT_FRAMEWORK_LINK", ".xtemplates/framework")
 
 
-# --------------------------------------------------------------------------- blueprint-status
+# --------------------------------------------------------------------------- blueprint-status (scripts/xt_blueprint_status.py)
 
-
-def blueprint_backlog(path: Path, raw: str) -> Optional[Path]:
-    """File SHOULD/MAY khai ở frontmatter `backlog:` của blueprint (ADR-0012), tính từ thư mục của blueprint."""
-    fm = FRONT_BLOCK_RE.match(raw)
-    m = BACKLOG_KEY_RE.search(fm[1]) if fm else None
-    return path.parent / m[1] if m else None
-
-
-def blueprint_files(path: Path) -> List[Path]:
-    """Blueprint + file backlog nó khai (nếu có) — mọi file mang mục có trạng thái/bằng chứng."""
-    try:
-        bl = blueprint_backlog(path, path.read_text(encoding="utf-8"))
-    except OSError:
-        return [path]
-    return [path, bl] if bl else [path]
-
-
-def blueprint_status(path: Path) -> Dict[str, Any]:
-    """Đếm blueprint + backlog nó khai; khai mà mất file → `bad_lines` (mục SHOULD/MAY không được mất im lặng)."""
-    raw = path.read_text(encoding="utf-8")
-    s = blueprint_status_text(raw)
-    bl = blueprint_backlog(path, raw)
-    if bl is None:
-        return s
-    if not bl.is_file():
-        s["bad_lines"].append(f"thiếu file backlog {bl.name} khai ở frontmatter")
-        return s
-    b = blueprint_status_text(bl.read_text(encoding="utf-8"), where=f"{bl.name} ")
-    for lv in LEVELS:
-        for k, v in b["levels"][lv].items():
-            s["levels"][lv][k] += v
-    for key in ("open_must", "bad_waivers", "bad_lines", "stale"):
-        s[key] += b[key]
-    s["unchecked_must_ratio"] = unchecked_must_stat(
-        blueprint_checks(path)["unchecked_must"], s["levels"]["MUST"]["done"]
-    )
-    return s
-
-
-def _scan_checks(raw: str, fname: str) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Một file blueprint: (mục `[x]` có `— Kiểm:` → {"id","level","cmd","file"}, ID MUST `[x]` không có lệnh kiểm)."""
-    checks: List[Dict[str, Any]] = []
-    unchecked: List[str] = []
-    for line in unicodedata.normalize("NFC", raw).splitlines():
-        m = ITEM_RE.match(line)
-        if not m or m["state"] not in "xX":
-            continue
-        seg = _note_segment(line)
-        if CHECK_NOTE_RE.search(seg):  # `cmd` rỗng = ghi chú Kiểm: sai dạng → run_blueprint_checks trả exit 2
-            checks.append({"id": m["id"], "level": m["level"], "cmd": _check_cmd(seg), "file": fname})
-        elif m["level"] == "MUST":
-            unchecked.append(m["id"])
-    return checks, unchecked
-
-
-def blueprint_checks(path: Path) -> Dict[str, Any]:
-    """Mục `[x]` của blueprint (+ backlog nó khai) có `— Kiểm: `<lệnh>``: `checks` [{"id","level","cmd","file"}] theo thứ
-    tự mục; `unchecked_must`: ID MUST `[x]` không có lệnh kiểm — tick bằng lời/bằng chứng tĩnh, máy không chạy lại được."""
-    checks: List[Dict[str, Any]] = []
-    unchecked: List[str] = []
-    for f in blueprint_files(path):
-        try:
-            raw = f.read_text(encoding="utf-8")
-        except OSError:  # thiếu file backlog: blueprint_status đã báo ở bad_lines
-            continue
-        c, u = _scan_checks(raw, f.name)
-        checks += c
-        unchecked += u
-    return {"checks": checks, "unchecked_must": unchecked}
-
-
-def _check_cmd(seg: str) -> str:
-    """Lệnh của ghi chú `— Kiểm: `<lệnh>``; "" (= đỏ khi chạy) khi sai dạng: không có lệnh trong backtick, nhiều ghi chú
-    `Kiểm:`, hoặc thêm cặp backtick sau lệnh trong cùng ghi chú — chỉ chạy cặp đầu thì phần sau bị bỏ im lặng (xanh giả,
-    review #106)."""
-    c = CHECK_CMD_RE.search(seg)
-    if c is None or len(CHECK_NOTE_RE.findall(seg)) > 1:
-        return ""
-    rest = CHECK_NOTE_END_RE.split(seg[c.end() :], maxsplit=1)[0]
-    return "" if "`" in rest else c[1].strip()
-
-
-def run_blueprint_checks(checks: List[Dict[str, Any]], base: Path, timeout: int) -> List[Dict[str, Any]]:
-    """Chạy lệnh kiểm của các mục trong thư mục `base` = thư mục chứa blueprint (mỗi lệnh một lần, mục cùng lệnh dùng
-    chung kết quả): [{"id","cmd","exit_code","output_tail"}] theo thứ tự mục; `cmd`/`output_tail` đã qua `redact`.
-    Lệnh rỗng (ghi chú `Kiểm:` không có lệnh trong một cặp backtick) → exit 2, không chạy."""
-    done: Dict[Tuple[bool, str], Tuple[int, str]] = {}
-    out: List[Dict[str, Any]] = []
-    for c in checks:
-        cmd = c["cmd"]
-        if not cmd:
-            hit = (2, "ghi chú `Kiểm:` phải có đúng một lệnh trong một cặp backtick (nhiều lệnh gộp bằng `&&`)")
-        else:
-            key = _gate_command_key(cmd)
-            if key not in done:
-                code, text = run_gate_shell(cmd, base, timeout)
-                done[key] = (code, redact_tail(text, 20))
-            hit = done[key]
-        out.append({"id": c["id"], "cmd": redact(cmd), "exit_code": hit[0], "output_tail": hit[1]})
-    return out
+_BLUEPRINT_STATUS = (
+    "blueprint_status blueprint_status_text blueprint_files blueprint_checks run_blueprint_checks _scan_checks"
+)
+blueprint_status, blueprint_status_text, blueprint_files, blueprint_checks, run_blueprint_checks, _scan_checks = (
+    _blueprint_part(name, module="xt_blueprint_status") for name in _BLUEPRINT_STATUS.split()
+)
+blueprint_backlog, _blueprint_run, cmd_blueprint_status = (
+    _blueprint_part(name, module="xt_blueprint_status")
+    for name in ("blueprint_backlog", "_blueprint_run", "cmd_blueprint_status")
+)
+_check_cmd = _blueprint_part("_check_cmd", with_core=False, module="xt_blueprint_status")
 
 
 def _gate_command_key(cmd: str) -> Tuple[bool, str]:
@@ -1257,78 +824,6 @@ def _gate_command_key(cmd: str) -> Tuple[bool, str]:
         return True, canonical_command(cmd)
     except ValueError:
         return False, cmd.strip()
-
-
-def _stale_ids(text: str) -> List[str]:
-    """Mục còn `[ ]` mang `— Cũ (rev …)`: yêu cầu đổi so với bản đã tick (`carry_states`), chưa làm lại theo yêu cầu mới."""
-    return [
-        m["id"] for m in map(ITEM_RE.match, text.splitlines()) if m and m["state"] == " " and STALE_NOTE_RE.search(m[0])
-    ]
-
-
-def unchecked_must_stat(unchecked: List[str], done: int) -> Dict[str, Any]:
-    """{"count": MUST `[x]` không có `— Kiểm:` (danh sách `unchecked_must` của `blueprint_checks`), "total": MUST `[x]`,
-    "ratio"} (total 0 → 0.0)."""
-    count = len(unchecked)
-    total = done
-    return {"count": count, "total": total, "ratio": round(count / total, 2) if total else 0.0}
-
-
-def _waiver_problem(level: str, seg: str) -> Optional[str]:
-    """Lý do `[~]` không hợp lệ (hậu tố cho thông báo) hoặc None. `Không áp dụng` thuần hợp lệ; `Miễn` ở MUST cần
-    `Duyệt:`; lẫn cả hai không hợp lệ (NA không được dùng làm đường vòng qua `Duyệt:`, LOOP-STOP-024)."""
-    na, waiver = bool(NA_RE.search(seg)), bool(WAIVER_RE.search(seg))
-    if na and waiver:
-        return ": lẫn `Không áp dụng` và `Miễn` — chọn một (đúng là không áp dụng thì bỏ `Miễn`; có áp dụng mà bỏ thì bỏ `Không áp dụng` và thêm `Duyệt:`)"
-    if not (na or waiver):
-        return ""
-    if level == "MUST" and waiver and not APPROVAL_RE.search(seg):
-        return ": MUST `Miễn` thiếu `Duyệt:` của chủ dự án"
-    return None
-
-
-def blueprint_status_text(raw: str, where: str = "") -> Dict[str, Any]:
-    total = {lv: {"open": 0, "done": 0, "waived": 0} for lv in LEVELS}
-    bad_waivers: List[str] = []
-    open_must: List[str] = []
-    bad_lines: List[str] = []
-    text = unicodedata.normalize("NFC", raw)
-    for n, line in enumerate(text.splitlines(), start=1):
-        m = ITEM_RE.match(line)
-        if not m:
-            if LOOSE_ITEM_RE.match(line):  # ô lạ/thụt lề/thiếu backtick: không đếm được → không được coi là "không có"
-                bad_lines.append(f"{where}dòng {n}: {line.strip()[:60]}")
-            continue
-        st = m["state"]
-        lv = m["level"]
-        if st == " ":
-            total[lv]["open"] += 1
-            if lv == "MUST":
-                open_must.append(m["id"])
-        elif st == "~":
-            total[lv]["waived"] += 1
-            problem = _waiver_problem(lv, _note_segment(line))
-            if problem is not None:
-                bad_waivers.append(f"{m['id']} ({where}dòng {n}{problem})")
-        else:
-            total[lv]["done"] += 1
-    if not where and not bad_lines and not sum(sum(total[lv].values()) for lv in LEVELS):
-        bad_lines.append(
-            "không nhận diện được mục checklist nào (ID phải trong backtick: `- [ ] `ABC-001` **MUST** …`)"
-        )
-    hm = MUST_COUNT_RE.search(text)
-    expected = int(hm.group(1)) if hm else None
-    counted = sum(total["MUST"].values())
-    if expected is not None and counted < expected:  # mục MUST bị xoá khỏi file: bảng đầu trang vẫn nhớ tổng
-        bad_lines.append(f"chỉ thấy {counted}/{expected} mục MUST so với bảng đầu trang (mục bị xoá?)")
-    return {
-        "levels": total,
-        "unchecked_must_ratio": unchecked_must_stat(_scan_checks(raw, "")[1], total["MUST"]["done"]),
-        "open_must": open_must,
-        "bad_waivers": bad_waivers,
-        "bad_lines": bad_lines,
-        "stale": _stale_ids(text),
-    }
 
 
 # --------------------------------------------------------------------------- loop (autopilot)
@@ -1401,7 +896,7 @@ def state_write_dir(base: Optional[Path] = None, *sub: str) -> Path:
     for p in (d, *(d.joinpath(*sub[: i + 1]) for i in range(len(sub)))):
         if p.is_symlink():
             rel = p.relative_to(d.parent).as_posix()
-            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết (AUD-SEC-651)")
     return d.joinpath(*sub)
 
 
@@ -1489,11 +984,11 @@ def _state_lock(base: Path) -> Iterator[None]:
             try:
                 fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)
                 break
-            except BlockingIOError:
+            except BlockingIOError as busy:
                 if time.monotonic() >= deadline:
                     raise StateLockTimeout(
                         f".autopilot/{STATE_LOCK_FILE} bận quá {STATE_LOCK_TIMEOUT:g} s — state.json không ghi; chạy lại lệnh"
-                    ) from None
+                    ) from busy
                 time.sleep(STATE_LOCK_POLL)
             except OSError as exc:
                 if exc.errno not in _NO_LOCK_ERRNOS:
@@ -1711,6 +1206,7 @@ def plan_ready(tasks: List[Dict[str, Any]], deferred: Dict[str, Any]) -> List[Di
 
 
 GLOB_CHARS_RE = re.compile(r"[*?\[]")
+ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # `[id]`: tên thư mục, không phải glob
 
 
 def _norm_scope(p: str) -> str:
@@ -1720,7 +1216,7 @@ def _norm_scope(p: str) -> str:
 
 def _seg_overlap(s: str, t: str) -> bool:
     """Hai đoạn đường dẫn có thể trỏ cùng tên: chữ = chữ, glob khớp chữ; hai glob → coi như giao (an toàn)."""
-    gs, gt = bool(GLOB_CHARS_RE.search(s)), bool(GLOB_CHARS_RE.search(t))
+    gs, gt = (bool(GLOB_CHARS_RE.search(x)) and not ROUTE_SEG_RE.fullmatch(x) for x in (s, t))
     if gs and gt:
         return True
     if gs or gt:
@@ -2480,6 +1976,9 @@ def _exec_source(path: Path, mod: Any) -> None:
     sys.dont_write_bytecode = True
     try:
         exec(code, mod.__dict__)
+    except BaseException:
+        sys.modules.pop(mod.__name__, None)  # không để module nạp dở cho lần sau (AUD-HAR-643)
+        raise
     finally:
         sys.dont_write_bytecode = keep
 
@@ -2491,7 +1990,7 @@ def _load_guard(path: Path) -> Any:
     try:
         mod = types.ModuleType("xt_project_guard")
         _exec_source(path, mod)
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"[xt] guard {path} nạp lỗi ({type(e).__name__}: {e}) — chặn lệnh", file=sys.stderr)
         return None
     return mod
@@ -2499,13 +1998,13 @@ def _load_guard(path: Path) -> Any:
 
 def _guard_decide(mod: Any, cmd_str: str, base: Path, strict: bool) -> Dict[str, Any]:
     """Guard không nạp được hoặc xử lý lỗi cũng hỏng → chặn (ADR-0054). Guard đã nạp mà ném lỗi lúc kiểm →
-    `_failure_decision` khỏe của nó (merge/`gh api` hỏi, lệnh xoá/ghi tệp → bị chặn; lệnh khác cho qua — ADR-0002)."""
+    `_failure_decision` của nó, mang cờ `failed`: `guard_blocks` chặn mọi lệnh có cờ (ADR-0185)."""
     closed = {"decision": "deny", "reason": "guard không hoạt động — khôi phục bằng install.py rồi chạy lại"}
     if mod is None:
         return closed
     try:
         out: Dict[str, Any] = mod.bash_decision(cmd_str, str(base), str(base))
-    except Exception:
+    except (Exception, SystemExit):
         try:
             out = mod._failure_decision("bash", {}, cmd_str)
         except Exception:  # guard hỏng tới mức không có cả `_failure_decision`
@@ -2527,15 +2026,17 @@ def guard_blocks(cmds: List[str], base: Path, only: Optional[List[Path]] = None)
     if not paths:
         gone = (base / ".claude" / "settings.json").is_file()
         return ["thiếu .claude/hooks/guard.py — hàng rào bị gỡ; khôi phục bằng install.py" if gone else ""] * len(cmds)
-    strict = os.environ.get("XT_GUARD_POLICY") == "strict"
+    adapter = _sibling_imports("xt_adapter")  # biến gõ sai → mức chặt nhất, đặt lại vào môi trường (ADR-0185)
+    if note := adapter.settle_policy() if adapter else "":
+        print(f"[xt]{note}", file=sys.stderr)
+    strict = os.environ.get("XT_GUARD_POLICY", "") not in ("", "default")
     whys = [""] * len(cmds)
-    for (
-        path
-    ) in paths:  # guard của dự án VÀ của bản cài: một cái chặn là chặn (guard giả ở dự án không thắng — review #117)
+    # guard của dự án VÀ của bản cài: một cái chặn là chặn (guard giả ở dự án không thắng — review #117)
+    for path in paths:
         mod = _load_guard(path)
         for i, cmd_str in enumerate(cmds):
             out = _guard_decide(mod, cmd_str, base, strict) if not whys[i] else {}
-            if out.get("decision") == "deny" or (strict and out.get("decision") == "ask"):
+            if out.get("decision") == "deny" or (strict and out.get("decision") == "ask") or out.get("failed"):
                 whys[i] = str(out.get("reason") or "guard chặn")
     return whys
 
@@ -3172,7 +2673,7 @@ def _verify_blueprint(base: Path, st: Dict[str, Any], timeout: int) -> List[Dict
     bpp = base / bp if bp else None
     if bpp is None or not bpp.exists():
         return []
-    out = run_blueprint_checks(blueprint_checks(bpp)["checks"], bpp.parent, timeout)  # cùng cwd với `--run`
+    out: List[Any] = run_blueprint_checks(blueprint_checks(bpp)["checks"], bpp.parent, timeout)  # cwd như `--run`
     for r in out:
         print(f"[xt] verify blueprint {r['id']}: exit {r['exit_code']}")
     return out
@@ -3596,35 +3097,6 @@ def _hours_to_green(first_started: Optional[_dt.datetime], green_finished: str) 
     return round((fin - first_started).total_seconds() / 3600, 3)
 
 
-GUARD_LOG = "guard-log.jsonl"  # hook guard nối mỗi quyết định (AUD-HAR-199) — tên giữ GIỐNG `guard.GUARD_LOG`
-
-
-def guard_stats(base: Path, since: Optional[_dt.datetime]) -> Dict[str, Any]:
-    """Tỉ lệ chặn của hook từ `.autopilot/guard-log.jsonl` (dòng hỏng bỏ qua; `since` = mốc bắt đầu vòng, None = mọi
-    dòng): số quyết định, số deny, số BUDGET (ngoài tập con guard đọc chắc — ADR-0063), số phiên. Tỉ lệ chặn cao là
-    dấu hiệu chặn oan (AUD-HAR-199) — so với 1/1.567 của ADR-0063."""
-    p = base / ".autopilot" / GUARD_LOG
-    lines = p.read_text(encoding="utf-8", errors="replace").splitlines() if p.is_file() else []
-    floor = since.timestamp() if since else float("-inf")
-    rows = []
-    for line in lines:
-        with contextlib.suppress(ValueError):
-            r = json.loads(line)
-            if isinstance(r, dict) and isinstance(r.get("ts"), int) and r["ts"] >= floor:
-                rows.append(r)
-    deny = sum(r.get("decision") == "deny" for r in rows)
-    budget = sum(r.get("code") == "BUDGET" for r in rows)
-    n = len(rows)
-    return {
-        "decisions": n,
-        "deny": deny,
-        "budget": budget,
-        "deny_rate": round(deny / n, 4) if n else None,
-        "budget_rate": round(budget / n, 4) if n else None,
-        "sessions": len({r.get("session") for r in rows}),
-    }
-
-
 def loop_stats(base: Path, all_loops: bool = False) -> Dict[str, Any]:
     """Số đo vòng (LOOP-DESIGN-024): mỗi task bao nhiêu lần chạy Gate tới lần xanh đầu, tỉ lệ xanh lần đầu, task cần
     ≥ 3 lần, thời gian tới xanh (giờ, trung vị/P95 — ADR-0061), vòng đã dùng, việc chờ người. Mặc định chỉ tính vòng
@@ -3675,7 +3147,7 @@ def loop_stats(base: Path, all_loops: bool = False) -> Dict[str, Any]:
         "max_iterations": st.get("max_iterations"),
         "deferred": sorted(_deferred(st)),
         "blocked": bool(st.get("blocked")),
-        "guard": guard_stats(base, None if all_loops else _parse_iso(str(st.get("started") or ""))),
+        "guard": _denials().guard_stats(base, None if all_loops else _parse_iso(str(st.get("started") or ""))),
     }
 
 
@@ -3701,11 +3173,8 @@ def _loop_stats(args: argparse.Namespace, base: Path) -> int:
         f"Giao việc: {_pct(s['delegation_rate'])} ({len(s['delegated'])}/{s['task_count']}) · "
         f"xanh lần đầu: giao {_pct(s['first_pass_rate_delegated'])} · tự làm {_pct(s['first_pass_rate_self'])}"
     )
-    g = s["guard"]
-    print(
-        f"Guard: {g['decisions']} quyết định · chặn {g['deny']} ({_pct(g['deny_rate'])}) · "
-        f"BUDGET {g['budget']} ({_pct(g['budget_rate'])}) · {g['sessions']} phiên (AUD-HAR-199)"
-    )
+    for line in _denials().guard_lines(s["guard"]) or []:  # thiếu xt_denials → stub trả None → không dòng
+        print(line)
     for k, t in sorted(s["tasks"].items()):
         green = f"xanh ở lần {t['runs_to_green']}" if t["runs_to_green"] else "chưa xanh"
         print(f"  {k}: {t['runs']} lần · {green}")
@@ -4053,160 +3522,8 @@ def progress_check(path: Path) -> List[str]:
     return errors
 
 
-# --------------------------------------------------------------------------- ci-check
-
-# Khoá đầu dòng (`- uses:`) hoặc trong flow mapping (`- {uses: ..., continue-on-error: true}`).
-KEY_AT = r"(?:^\s*(?:-\s+)?|[{,]\s*)"
-USES_RE = re.compile(KEY_AT + r"uses:\s*['\"]?([^'\"\s#,}]+)")
-COE_RE = re.compile(KEY_AT + r"continue-on-error:\s*([^#,}]*)")
-WRITE_ALL_RE = re.compile(KEY_AT + r"permissions:\s*['\"]?write-all")
-PINNED_RE = re.compile(r"@[0-9a-f]{40}$")
-DOCKER_PINNED_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
-BLOCK_SCALAR_RE = re.compile(r":\s*[|>][-+0-9]*\s*(?:#.*)?$")
-CI_ALLOW = "ci-check-allow:"
-ON_KEY_RE = re.compile(r"""^['"]?on['"]?\s*:""")
-PR_TRIGGER_RE = re.compile(r"(?<![\w-])pull_request(?:_target)?(?![\w-])")
-# `secrets.X` (X khác GITHUB_TOKEN), `secrets[...]`, `toJSON(secrets)`, `secrets: inherit`.
-SECRET_REF_RE = re.compile(
-    r"\bsecrets\.(?!GITHUB_TOKEN\b)[A-Za-z_]|\bsecrets\[|\(\s*secrets\s*\)|^\s*(?:-\s+)?secrets:\s*inherit\b"
-)
-
-
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip(" "))
-
-
-def _allowed(line: str) -> bool:
-    """Ngoại lệ có chủ đích: comment `# ci-check-allow: <lý do>` trên cùng dòng (lý do bắt buộc)."""
-    _, sep, reason = line.partition(CI_ALLOW)
-    return bool(sep) and bool(reason.strip())
-
-
-def _ci_lines(text: str) -> List[Tuple[int, str]]:
-    """(số dòng, dòng) có nghĩa: bỏ dòng trống, comment và nội dung block scalar (`run: |`)."""
-    lines: List[Tuple[int, str]] = []
-    scalar_indent: Optional[int] = None
-    for no, line in enumerate(text.splitlines(), 1):
-        if scalar_indent is not None:
-            if not line.strip() or _indent(line) > scalar_indent:
-                continue
-            scalar_indent = None
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        lines.append((no, line))
-        if BLOCK_SCALAR_RE.search(line):
-            scalar_indent = _indent(line)
-    return lines
-
-
-def _ci_unpinned_error(no: int, code: str) -> Optional[str]:
-    """`uses:` ngoài chưa ghim: action ghim SHA 40 ký tự, `docker://` ghim `@sha256:`; `./local` miễn."""
-    m = USES_RE.search(code)
-    ref = m.group(1) if m else ""
-    if ref.startswith("docker://"):
-        return None if DOCKER_PINNED_RE.search(ref) else f"dòng {no}: `{ref}` chưa ghim digest `@sha256:`"
-    if ref and not ref.startswith("./") and not PINNED_RE.search(ref):
-        return f"dòng {no}: `{ref}` chưa ghim SHA 40 ký tự"
-    return None
-
-
-def _ci_line_errors(no: int, line: str) -> List[str]:
-    """Luật theo dòng: `write-all`, `continue-on-error`, `uses:` chưa ghim (trừ dòng có `# ci-check-allow: <lý do>`)."""
-    if _allowed(line):
-        return []
-    code = line.split(" #", 1)[0]
-    errors: List[str] = []
-    if WRITE_ALL_RE.search(code):
-        errors.append(f"dòng {no}: `write-all` — khai quyền tối thiểu theo job")
-    coe = COE_RE.search(code)
-    if coe and coe.group(1).strip().strip("'\"") != "false":
-        errors.append(f"dòng {no}: `continue-on-error` trên job/bước — ngoại lệ ghi `# {CI_ALLOW} <lý do + hạn>`")
-    unpinned = _ci_unpinned_error(no, code)
-    if unpinned:
-        errors.append(unpinned)
-    return errors
-
-
-def _ci_jobs(lines: List[Tuple[int, str]]) -> List[Tuple[int, str, List[str]]]:
-    """Job = khoá con trực tiếp của `jobs:`; thân job = các dòng thụt sâu hơn tới khoá job kế tiếp."""
-    jobs_at = next((i for i, (_, ln) in enumerate(lines) if ln.startswith("jobs:")), None)
-    if jobs_at is None:
-        return []
-    body = list(itertools.takewhile(lambda x: _indent(x[1]) > 0, lines[jobs_at + 1 :]))
-    job_indent = _indent(body[0][1]) if body else 0
-    jobs: List[Tuple[int, str, List[str]]] = []
-    for no, ln in body:
-        if _indent(ln) == job_indent:
-            jobs.append((no, ln.strip().rstrip(":"), []))
-        else:  # dòng đầu của body luôn ở job_indent nên jobs đã có phần tử
-            jobs[-1][2].append(ln)
-    return jobs
-
-
-def _ci_timeout_errors(lines: List[Tuple[int, str]]) -> List[str]:
-    """Mọi job phải có `timeout-minutes` (trừ job gọi reusable workflow bằng `uses:`)."""
-    errors: List[str] = []
-    for no, name, job_lines in _ci_jobs(lines):
-        child = min((_indent(x) for x in job_lines), default=0)
-        keys = {x.strip().split(":", 1)[0] for x in job_lines if _indent(x) == child}
-        if not keys & {"uses", "timeout-minutes", "<<"}:  # `<<: *anchor` không giải được theo dòng → bỏ qua
-            errors.append(f"dòng {no}: job `{name}` thiếu `timeout-minutes`")
-    return errors
-
-
-def _ci_on_pull_request(lines: List[Tuple[int, str]]) -> bool:
-    """Khối `on:` cấp workflow có trigger `pull_request` (hoặc `pull_request_target`), mọi dạng khai (chuỗi/mảng/map)."""
-    in_on = False
-    for _, ln in lines:
-        if _indent(ln) == 0:
-            in_on = bool(ON_KEY_RE.match(ln))
-        if in_on and PR_TRIGGER_RE.search(ln.split(" #", 1)[0]):
-            return True
-    return False
-
-
-def _ci_pr_secret_errors(lines: List[Tuple[int, str]]) -> List[str]:
-    """WF-CI-023: workflow chạy trên PR thì job không có `environment:` không được chạm secret ngoài `GITHUB_TOKEN`.
-
-    Ngoại lệ có chủ đích: `# ci-check-allow: <lý do>` trên dòng đó. Chỉ thấy dòng ngoài block scalar (`run: |`).
-    """
-    if not _ci_on_pull_request(lines):
-        return []
-    errors: List[str] = []
-    for jno, name, job_lines in _ci_jobs(lines):
-        child = min((_indent(x) for x in job_lines), default=0)
-        if any(_indent(x) == child and x.strip().startswith("environment:") for x in job_lines):
-            continue
-        for ln in job_lines:
-            if SECRET_REF_RE.search(ln.split(" #", 1)[0]) and not _allowed(ln):
-                errors.append(
-                    f"job `{name}` (dòng {jno}) chạm secret ngoài `GITHUB_TOKEN` trong workflow có `pull_request` — "
-                    f"chuyển sang push nhánh chính/`workflow_dispatch` hoặc job có `environment:` kèm reviewer"
-                )
-                break  # một lỗi mỗi job
-    return errors
-
-
-def ci_check_text(text: str) -> List[str]:
-    """Fitness function cho một workflow GitHub Actions (đọc theo dòng, chỉ thư viện chuẩn).
-
-    Luật: `permissions:` cấp workflow · không `write-all` · `uses:` ngoài ghim SHA 40 ký tự (`docker://` ghim `@sha256:`) ·
-    mọi job có `timeout-minutes` (trừ job gọi reusable workflow) · không `continue-on-error` · workflow có `pull_request`
-    thì job không `environment:` không chạm secret ngoài `GITHUB_TOKEN` (WF-CI-023).
-    Bỏ qua nội dung block scalar (`run: |`) để script shell không gây báo nhầm.
-    """
-    lines = _ci_lines(text)
-    errors: List[str] = []
-    if not any(ln.startswith("permissions:") for _, ln in lines):
-        errors.append("thiếu `permissions:` cấp workflow (mặc định `contents: read`)")
-    for no, line in lines:
-        errors += _ci_line_errors(no, line)
-    return errors + _ci_timeout_errors(lines) + _ci_pr_secret_errors(lines)
-
-
-def ci_check(workflows: Path) -> Dict[str, List[str]]:
-    files = sorted(p for p in workflows.iterdir() if p.suffix in (".yml", ".yaml") and p.is_file())
-    return {p.name: ci_check_text(p.read_bytes().decode("utf-8", errors="replace")) for p in files}
+# --- ci-check (scripts/xt_ci_check.py)
+ci_check, ci_check_text = (_blueprint_part(n, False, "xt_ci_check") for n in ("ci_check", "ci_check_text"))
 
 
 # --------------------------------------------------------------------------- audit
@@ -4937,13 +4254,26 @@ def _audit_na_errors(tables: Dict[str, List[Dict[str, str]]], strict: bool, root
     ]
 
 
+FINDING_ROW_RE = re.compile(r"\|\s*(AUD-[A-Z0-9-]+)\s*\|\s*(?:🔴|🟠|🟢)\s*\|")
+
+
+def _audit_unread_errors(text: str, tables: Dict[str, List[Dict[str, str]]]) -> List[str]:
+    """Hàng phát hiện nằm ngoài bảng `## Phát hiện` thì mọi máy đọc sổ đều bỏ qua im lặng (AUD-HAR-449)."""
+    read = {r.get("ID") for r in tables.get("Phát hiện", [])}
+    lost = [m[1] for ln in _md_unfenced(text) if (m := FINDING_ROW_RE.match(ln)) and m[1] not in read]
+    msg = f"{len(lost)} hàng phát hiện nằm ngoài bảng `## Phát hiện` nên không được kiểm: {', '.join(lost[:10])}"
+    return [msg] if lost else []
+
+
 def _audit_archive_rows(status: Path, errors: List[str], counts: Dict[str, int]) -> List[Dict[str, str]]:
     """Dòng sổ lưu trữ (T-3651) để kiểm chung với sổ (ID duy nhất XUYÊN hai file, đếm cả hai); lưu trữ phải có bảng
     `## Phát hiện` và chỉ nhận dòng `đã sửa` — lỗi ghi vào `errors`. Không có lưu trữ → [] và không đếm."""
     archive = audit_archive(status)
     if not archive.is_file():
         return []
-    tables = audit_tables(archive.read_text(encoding="utf-8"))
+    text = archive.read_text(encoding="utf-8")
+    tables = audit_tables(text)
+    errors += [f"{archive.name}: {e}" for e in _audit_unread_errors(text, tables)]
     if "Phát hiện" not in tables:
         errors.append(f"{archive.name}: thiếu bảng `## Phát hiện`")
     rows = tables.get("Phát hiện", [])
@@ -4963,7 +4293,8 @@ def audit_check(
     """Kiểm sổ AUDIT-STATUS.md theo templates/AUDIT-STATUS.md, kèm sổ lưu trữ cạnh nó (T-3651). Trả (lỗi, đếm). Ném
     OSError/ValueError khi không đọc được."""
     today = today or _dt.date.today()
-    tables = audit_tables(status.read_text(encoding="utf-8"))
+    text = status.read_text(encoding="utf-8")
+    tables = audit_tables(text)
     # Gốc = gốc repo chứa sổ (AUD-HAR-078: sổ ở docs/ops/ thì `git ls-files` trong docs/ops không thấy UI/CSDL).
     root = status.resolve().parent
     top = _git(root, "rev-parse", "--show-toplevel")
@@ -4972,6 +4303,7 @@ def audit_check(
         root = Path(top.stdout.strip())
     counts: Dict[str, int] = {}
     errors = [f"thiếu bảng `## {name}`" for name in ("Nhóm", "Phát hiện") if name not in tables]
+    errors += _audit_unread_errors(text, tables)
     errors += _audit_group_errors(tables, strict, root, in_git, counts, progress_base_ref(root) if in_git else None)
     errors += _audit_na_errors(tables, strict, root)
     archived = _audit_archive_rows(status, errors, counts)
@@ -5292,15 +4624,14 @@ def _doctor_matchers(hooks: Dict[str, Any]) -> List[Finding]:
     """Matcher PreToolUse (regex của Claude Code) có phủ các tool phải qua guard không — bản cài cũ thiếu thì cảnh báo.
     Matcher vắng, `""` hay `"*"` là mọi tool (Claude Code) → phủ hết (AUD-CODE-039)."""
     entries = hooks.get("PreToolUse")
-    pats = [e.get("matcher") for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    own = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    pats = [e.get("matcher") for e in own if "pre-mcp-local-guard" not in str(e)]  # hook này không xét tool GitHub
     if any(p in (None, "", "*") for p in pats):
         return []
     regs = [r for r in map(_regex_or_none, pats) if r is not None]
     miss = [t for t in DOCTOR_PRETOOL_TOOLS if not any(r.fullmatch(t) for r in regs)]
-    if not miss:
-        return []
     msg = f"matcher PreToolUse không phủ {', '.join(miss)} — tool đó chạy không qua guard; {INSTALL_HINT}"
-    return [Finding("hooks", "warn", msg)]
+    return [Finding("hooks", "warn", msg)] if miss else []
 
 
 def _regex_or_none(p: object) -> "Optional[re.Pattern[str]]":
@@ -5770,6 +5101,13 @@ def _doctor_git(base: Path) -> List[Finding]:
     return []
 
 
+def _progress_unstarted(base: Path, progress: Path, errors: List[str]) -> bool:
+    """Repo mới có đúng commit đầu và PROGRESS còn chỗ trống của mẫu: chưa thể ghi SHA, doctor không cảnh báo."""
+    if len(errors) != 1 or "`<SHA đầy đủ>`" not in progress.read_text(encoding="utf-8", errors="replace"):
+        return False
+    return "SHA commit" in errors[0] and _git(base, "rev-list", "--count", "HEAD").stdout.strip() == "1"
+
+
 def _doctor_progress(base: Path) -> List[Finding]:
     p = base / "PROGRESS.md"
     if not p.is_file():
@@ -5778,7 +5116,7 @@ def _doctor_progress(base: Path) -> List[Finding]:
         errors = progress_check(p)
     except OSError as exc:
         errors = [str(exc)]
-    if not errors:
+    if not errors or _progress_unstarted(base, p, errors):
         return []
     more = f" (+{len(errors) - 1} lỗi khác)" if len(errors) > 1 else ""
     return [Finding("progress", "warn", f"PROGRESS.md: {_one_line(errors[0])}{more} — xem `xt.py progress-check`")]
@@ -6169,18 +5507,16 @@ GUARD_CANARIES = (
 def _doctor_guard_canary(base: Path) -> List[Finding]:
     """Thử guard bằng lệnh nguy hiểm mẫu: file hook có và đúng cú pháp vẫn có thể không chặn gì (guard hỏng, bị thay,
     fail-open giữa chừng) — rà stored 03 §8b ("hook hỏng thì lặng lẽ tụt mức"). Không có guard → để phần hook báo."""
-    # Chỉ guard của dự án (hook chạy guard này) — guard của bản cài xt.py khác (repo khung chạy trên dự án đích) không
-    # được che guard hỏng của dự án (review #119).
+    # Chỉ guard của dự án (hook chạy nó): guard của bản cài xt.py khác không được che guard hỏng (review #119).
     found = [p for p in guard_paths(base)[:1] if p.is_file()]
     if not found or any(_syntax_error(p) for p in found):  # thiếu/lỗi cú pháp: phần hook đã báo, không báo trùng
         return []
     with _env_patch("XT_GUARD_POLICY", ""):
         blocked = guard_blocks(list(GUARD_CANARIES), base, found)
-    missed = [cmd for cmd, reason in zip(GUARD_CANARIES, blocked, strict=True) if not reason]
-    if not missed:
-        return []
+    missed = [c for c, why in zip(GUARD_CANARIES, blocked, strict=True) if not why or "guard lỗi khi" in why]
     msg = f"guard KHÔNG chặn lệnh nguy hiểm mẫu: {', '.join(missed)} — hàng rào không hoạt động; {INSTALL_HINT}"
-    return [Finding("hooks", "error", msg)]
+    msg = msg if missed else getattr(_sibling_imports("xt_hook_cover"), "fault", lambda _b: "")(base)
+    return [Finding("hooks", "error", msg)] if msg else []
 
 
 # Lệnh mẫu của LOOP-STOP-001/002 guard PHẢI chặn ở chính sách mặc định — `harness-check` (T-2621).
@@ -6200,8 +5536,10 @@ def _harness_guard(base: Path) -> str:
     if not path.is_file() or _syntax_error(path):
         return f"không có hoặc lỗi cú pháp: {GUARD_FILE}"
     with _env_patch("XT_GUARD_POLICY", ""):
-        missed = [c for c, why in zip(HARNESS_DENY, guard_blocks(list(HARNESS_DENY), base, [path])) if not why]
-    return "không chặn: " + ", ".join(missed) if missed else ""
+        whys = guard_blocks(list(HARNESS_DENY), base, [path])
+    missed = [c for c, why in zip(HARNESS_DENY, whys, strict=True) if not why or "guard lỗi khi" in why]
+    fault = getattr(_sibling_imports("xt_hook_cover"), "fault", lambda _b: "")  # hook thật có báo hỏng không
+    return "không chặn: " + ", ".join(missed) if missed else str(fault(base))
 
 
 def _harness_settings(base: Path) -> str:
@@ -6310,6 +5648,12 @@ def _doctor_perm(base: Path, name: str = "xt_perm") -> List[Finding]:
     return list(mod.doctor(sys.modules[__name__], base)) if mod else []
 
 
+def _blueprint_drift(base: Path, fw: Path, name: str = "") -> str:
+    """Một dòng khi blueprint của dự án lệch khung đang cài, hoặc "" (R-11); khung tối giản thiếu mô-đun → ""."""
+    mod = _sibling_imports("xt_blueprint_drift")
+    return str(mod.warning(sys.modules[__name__], base, fw, name)) if mod else ""
+
+
 def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = False) -> List[Finding]:
     """Audit khung đã cài trong dự án (hoặc repo khung) trước khi chạy autopilot. `deep=False` bỏ phần chậm
     (validate khung, cú pháp hook, progress-check, đọc tag phát hành qua mạng) — dùng ở `loop init`.
@@ -6320,12 +5664,16 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
     out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
-    for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
+    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support", "xt_hook_cover"):  # thiếu → bỏ qua (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
+        out += [Finding("blueprint-drift", "warn", m) for m in [_blueprint_drift(base, fw)] if m]
         if not offline:
             out += _doctor_version(base)
+            out += getattr(_sibling_imports("xt_distribution"), "channel_findings", lambda *_: [])(
+                sys.modules[__name__], base
+            )
         out += _doctor_guard_canary(base) + _doctor_claude_version(base)
     return out
 
@@ -6882,7 +6230,12 @@ def cmd_pr_title_check(args: argparse.Namespace) -> int:
 # Check của chính bộ máy merge, không chạy test — một mình chúng xanh không phải bằng chứng CI (AUD-HAR-058: dự án đích
 # cài `--with-github` mà chưa có CI riêng): `pr-steward` (ADR-0027) và stub `merge-gate` luôn xanh, chỉ giữ context
 # required check còn trong ruleset sống tới khi gỡ (ADR-0036 §5) — xoá tên cùng stub.
-NON_CI_CHECKS = {"merge-gate", "pr-steward"}
+# Job tiêu đề, quét secret, phụ thuộc, liên kết, CodeQL, review AI (khung cài kèm, của repo khung hay tên thường gặp) cũng không chạy mã của
+# PR (AUD-HAR-618, AUD-HAR-1077). Tên lạ của đích không lọc được.
+NON_CI_CHECKS = set(
+    "merge-gate pr-steward steward title pr-title gitleaks secret-scan dep-audit pack-npm-audit links external-links"
+    " protection-guard codeql pr-review".split()
+)
 
 
 def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
@@ -7154,7 +6507,7 @@ def _yaml_keys(raw: str) -> Dict[str, str]:
 
 def _xt_keys(base: Path) -> Dict[str, str]:
     p = base / "xt.yaml"
-    return _yaml_keys(p.read_text(encoding="utf-8") if p.is_file() else "")
+    return _yaml_keys(p.read_text(encoding="utf-8-sig") if p.is_file() else "")
 
 
 def _pr_policy_ref(base: Path, branch: object) -> Optional[str]:
@@ -7533,7 +6886,7 @@ def _gh_api_once(path: str, timeout: float = 0, host: str = "") -> List[Any]:
     host = host or PR_READ_HOST.get()
     cmd = ["gh", "api", *(["--hostname", host] if host else []), path]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout or GH_TIMEOUT)
+        r = subprocess.run(cmd, cwd=project_dir(), capture_output=True, text=True, timeout=timeout or GH_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise PrInputError(f"không chạy được gh ({exc}) — cài/đăng nhập gh hoặc dùng --pr-json") from exc
     if r.returncode != 0:
@@ -7810,7 +7163,7 @@ def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[
     if not wants_runs(runs):
         return {}, []
     try:
-        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
+        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True), sha)
     except (PrInputError, ValueError):
         return {}, []
     return {s.sid: s.flow for s in suites}, suites
@@ -8057,270 +7410,6 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def _backlog_path(out: Path) -> Path:
-    return out.with_name(f"{out.stem}-BACKLOG{out.suffix}")
-
-
-def _carry_merge(
-    fw: Path, olds: List[Path], main: str, backlog: Optional[str]
-) -> Tuple[str, Optional[str], Dict[str, Any]]:
-    """Ghép lại: giữ tick/miễn trừ/bằng chứng theo ID từ mọi file cũ (bản một file hoặc chính + backlog), mục chuyển
-    file khi đổi quy mô vẫn giữ trạng thái; mục riêng của dự án về cuối file chính. Không in gì; trả thêm
-    `{"kept": int, "stale": [id], "dropped": [id], "own": [id]}` — `kept` = số mục `carry_states` mang trạng thái/ghi chú
-    sang trừ mục đổi chữ yêu cầu (`stale`), đúng số in ở dòng `↺ Giữ trạng thái`."""
-    fw_ids = {it.id for d in load_docs(fw)[0] for it in d.items}
-    old = "\n".join(p.read_text(encoding="utf-8") for p in olds)
-    dropped: List[str] = []
-    stale: List[str] = []
-    main, kept = carry_states(old, main, fw_ids, dropped, stale)
-    if backlog is not None:
-        backlog, kept_bl = carry_states(old, backlog, dropped=dropped, stale=stale)
-        kept += kept_bl
-    own = [m["id"] for m in map(ITEM_RE.match, main.splitlines()) if m and m["id"] not in fw_ids]
-    return main, backlog, {"kept": kept - len(stale), "stale": stale, "dropped": dropped, "own": own}
-
-
-def _report_carry(info: Dict[str, Any]) -> None:
-    """stderr: kết quả `_carry_merge` (giữ trạng thái, mục đổi chữ, mục mất ghi chú, mục riêng của dự án)."""
-    stale: List[str] = info["stale"]
-    dropped: List[str] = info["dropped"]
-    own: List[str] = info["own"]
-    print(f"↺ Giữ trạng thái {info['kept']} mục theo ID từ bản cũ", file=sys.stderr)
-    if stale:
-        print(
-            f"⚠ {len(stale)} mục đổi chữ yêu cầu — đã đặt lại [ ] kèm `— Cũ (rev …)`, "
-            f"cần làm/kiểm lại theo yêu cầu mới: {', '.join(stale)}",
-            file=sys.stderr,
-        )
-    if dropped:
-        print(
-            f"⚠ {len(dropped)} mục [x]/[~] đổi chữ mà không mang được ghi chú (Bằng chứng/Kiểm/Miễn) — so với bản cũ, "
-            f"ghi lại: {', '.join(dropped)}",
-            file=sys.stderr,
-        )
-    if own:
-        print(f"↺ Giữ {len(own)} mục riêng của dự án ở cuối: {', '.join(own[:10])}", file=sys.stderr)
-
-
-def _report_essential(features: List[str], scale: str, promoted: List[str]) -> None:
-    """stderr: diff MUST/SHOULD do `--feature` (ADR-0030); fact bật ở S/L không đổi mức nào thì nói rõ."""
-    if not features:
-        return
-    if promoted:
-        print(
-            f"↑ {len(promoted)} mục thiết yếu lên MUST ở quy mô {scale} (feature {', '.join(features)}; ADR-0030): "
-            + ", ".join(promoted),
-            file=sys.stderr,
-        )
-    else:
-        why = (
-            "không module nào trong hồ sơ/gói đã ghép khai mục thiết yếu cho fact này"
-            if scale == "M"
-            else "fact chỉ đổi mức ở quy mô M"
-        )
-        print(
-            f"ℹ --feature {', '.join(features)} không đổi mức mục nào ở quy mô {scale} ({why} — ADR-0030)",
-            file=sys.stderr,
-        )
-
-
-def _old_features(path: Path) -> List[str]:
-    """`features:` của blueprint đã ghép trước (chỉ fact hợp lệ); file không có/không đọc được → []."""
-    try:
-        meta = parse_frontmatter(path.read_text(encoding="utf-8"))[0]
-    except (OSError, UnicodeDecodeError, FrontmatterError):
-        return []
-    return [f for f in _as_list(meta.get("features")) if f in FEATURE_FACTS]
-
-
-def _warn_dropped_features(
-    src: Tuple[Path, str, List[str], str, bool], extra: List[str], out_path: Path, feats: List[str], promoted: List[str]
-) -> None:
-    """stderr: ghép lại bỏ fact mà bản cũ đã bật → mục thiết yếu của fact đó rơi về SHOULD (ADR-0030); im lặng nếu không bỏ.
-    `src` = (framework, profile, industries, scale, include_may) như `compose`."""
-    old = _old_features(out_path)
-    dropped = [f for f in old if f not in feats]
-    if not dropped:
-        return
-    framework, profile, industries, scale, _include_may = src
-    ordered, _ = _compose_sources(framework, profile, industries, extra)
-    lost = [i for i in essential_promoted(ordered, scale, old) if i not in promoted]
-    print(
-        f"⚠ bỏ feature {', '.join(dropped)}: {len(lost)} mục về SHOULD" + (f" ({', '.join(lost)})" if lost else ""),
-        file=sys.stderr,
-    )
-
-
-def compose_write(
-    framework: Path,
-    profile: str,
-    industries: List[str],
-    scale: str,
-    include_may: bool,
-    out_path: Path,
-    extra: Optional[List[str]] = None,
-    features: Optional[List[str]] = None,
-    full: bool = False,
-    quiet: bool = False,
-) -> Dict[str, Any]:
-    """Đường ghi của `compose --out` (CLI và `POST /api/blueprint` dùng chung): ghép, giữ tick/miễn trừ theo ID từ
-    `out_path` + `<tên>-BACKLOG.md` cũ nếu còn khai ở frontmatter; ghi nguyên tử từng tệp. Lỗi như `compose` (SystemExit). Trả
-    `{"written": [Path], "kept", "dropped", "stale" (int), "promoted": [id]}`: `kept` = số mục mang được trạng thái/ghi
-    chú từ bản cũ trừ mục đổi chữ (số của dòng `↺ Giữ trạng thái`), `dropped` = số mục `[x]`/`[~]` đổi chữ mà không mang
-    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`; không có bản cũ → 0. `quiet`: không in stderr."""
-    extra = extra or []
-    feats = features or []
-    bl_path = _backlog_path(out_path)
-    src = (framework, profile, industries, scale, include_may)
-    backlog: Optional[str] = None
-    promoted: List[str] = []
-    if full:
-        main = compose(*src, extra=extra, features=feats, promoted=promoted)
-    else:
-        main, backlog = compose_split(*src, extra=extra, backlog_name=bl_path.name, features=feats, promoted=promoted)
-    if not quiet:
-        _report_essential(norm_features(feats), scale, promoted)
-        _warn_dropped_features(src, extra, out_path, norm_features(feats), promoted)
-    olds = [p for p in blueprint_files(out_path) if p in (out_path, bl_path) and p.exists()]
-    info: Dict[str, Any] = {"kept": 0, "stale": [], "dropped": []}
-    if olds:
-        main, backlog, info = _carry_merge(framework, olds, main, backlog)
-        if not quiet:
-            _report_carry(info)
-    write_atomic(out_path, main)
-    written = [out_path]
-    if backlog is not None:
-        write_atomic(bl_path, backlog)
-        written.append(bl_path)
-    return {
-        "written": written,
-        "kept": int(info["kept"]),
-        "dropped": len(info["dropped"]),
-        "stale": len(info["stale"]),
-        "promoted": promoted,
-    }
-
-
-def _old_scale(path: Path) -> str:
-    """`scale:` của blueprint đã ghép trước, đọc bằng chính bộ đọc của cổng (`_blueprint_front`: nháy, comment, chữ
-    thường — AUD-HAR-437); file không đọc được/giá trị lạ → ""."""
-    got = _blueprint_front(path.parent, path.name)
-    return got[0] if got else ""
-
-
-def compose_scale(given: Optional[str], out: Optional[str]) -> str:
-    """Quy mô của lần ghép (ADR-0081): `--scale` truyền vào thắng; vắng → giữ quy mô của bản đã ghép ở `--out` (ghép lại
-    không ngầm hạ M/L xuống S); chưa có bản nào → `DEFAULT_SCALE`. Vắng `--scale` thì in một dòng stderr nói rõ nguồn."""
-    if given:
-        return given
-    old = ""
-    if (
-        out and Path(out).exists()
-    ):  # chưa có bản nào → mặc định; có mà không đọc được quy mô → đòi `--scale` (fail-closed)
-        old = _old_scale(Path(out))
-        if not old:
-            raise ValueError(
-                f"không đọc được quy mô của {out} (frontmatter `scale:` hỏng hay lạ) — truyền `--scale S|M|L`"
-            )
-    why = (
-        "giữ theo bản đã ghép"
-        if old
-        else "mặc định: lên M khi đã có người dùng thật (`--scale M`), thường ở `/complete`"
-    )
-    print(f"ℹ quy mô {old or DEFAULT_SCALE} ({why}) — ADR-0081", file=sys.stderr)
-    return old or DEFAULT_SCALE
-
-
-def cmd_compose(args: argparse.Namespace) -> int:
-    try:
-        args.scale = compose_scale(args.scale, args.out)
-    except ValueError as exc:
-        print(f"✗ {exc}", file=sys.stderr)
-        return 2
-    src = (args.framework, args.profile, args.industry or [], args.scale, args.include_may)
-    feats = args.feature or []
-    if args.out:
-        res = compose_write(*src, Path(args.out), extra=args.add or [], features=feats, full=args.full)
-        bl_name = _backlog_path(Path(args.out)).name
-        print(f"✓ Đã ghi {args.out}" + (f" + {bl_name}" if len(res["written"]) > 1 else ""))
-        return 0
-    bl_path = _backlog_path(Path("BLUEPRINT.md"))
-    backlog: Optional[str] = None
-    promoted: List[str] = []
-    if args.full:
-        main = compose(*src, extra=args.add or [], features=feats, promoted=promoted)
-    else:
-        main, backlog = compose_split(
-            *src, extra=args.add or [], backlog_name=bl_path.name, features=feats, promoted=promoted
-        )
-    _report_essential(norm_features(feats), args.scale, promoted)
-    sys.stdout.write(main)
-    if backlog is not None:
-        n = sum(1 for ln in backlog.splitlines() if ITEM_RE.match(ln))
-        print(f"ℹ {n} mục SHOULD/MAY không in — dùng --out (ghi kèm {bl_path.name}) hoặc --full", file=sys.stderr)
-    return 0
-
-
-def _blueprint_run(path: Path) -> Optional[Dict[str, Any]]:
-    """`--run`: chạy lệnh kiểm của mục `[x]` trong thư mục chứa blueprint → {"checks", "failed_checks", "unchecked_must"};
-    None khi không chạy được (đã in lỗi)."""
-    timeout = _record_timeout()
-    if timeout is None:
-        return None
-    bp = path.resolve()
-    found = blueprint_checks(bp)
-    runs = run_blueprint_checks(found["checks"], bp.parent, timeout)
-    failed = [r["id"] for r in runs if r["exit_code"] != 0]
-    return {"checks": runs, "failed_checks": failed, "unchecked_must": found["unchecked_must"]}
-
-
-def _print_blueprint_run(run: Dict[str, Any]) -> None:
-    for r in run["checks"]:
-        print(f"{'✓' if r['exit_code'] == 0 else '✗'} Kiểm {r['id']}: exit {r['exit_code']} `{r['cmd']}`")
-    if run["failed_checks"]:
-        print("✗ Lệnh kiểm ĐỎ — mục đã tick nhưng chưa đạt: " + ", ".join(run["failed_checks"]))
-    if run["unchecked_must"]:
-        ids = run["unchecked_must"]
-        print(f"ℹ {len(ids)} mục MUST đạt không có lệnh kiểm máy (ghi `— Kiểm: `<lệnh>``): " + ", ".join(ids[:15]))
-
-
-def _print_unchecked_must(u: Dict[str, Any]) -> None:
-    if u["count"]:  # count 0: im lặng
-        print(f"unchecked_must: {u['count']}/{u['total']} MUST đạt không có lệnh kiểm (tỉ lệ {u['ratio']})")
-
-
-def cmd_blueprint_status(args: argparse.Namespace) -> int:
-    if args.run and args.file == "-":
-        print(
-            "✗ --run cần file blueprint thật (lệnh kiểm chạy trong thư mục chứa nó), không đọc được từ stdin",
-            file=sys.stderr,
-        )
-        return 2
-    s = blueprint_status_text(sys.stdin.read()) if args.file == "-" else blueprint_status(Path(args.file))
-    run = _blueprint_run(Path(args.file)) if args.run else {"checks": [], "failed_checks": [], "unchecked_must": []}
-    if run is None:
-        return 2
-    ok = not s["open_must"] and not s["bad_waivers"] and not s["bad_lines"] and not run["failed_checks"]
-    if args.json:  # hợp đồng máy đọc: {"levels", "open_must", "bad_waivers", "bad_lines", "stale", "checks", "failed_checks", "unchecked_must", "ok"}
-        print(json.dumps({**s, **run, "ok": ok}, ensure_ascii=False))
-        return 0 if ok or not args.strict else 1
-    for lv in LEVELS:
-        c = s["levels"][lv]
-        print(f"{lv:<7} đạt {c['done']:>4} · miễn {c['waived']:>4} · chưa {c['open']:>4}")
-    if s["bad_waivers"]:
-        print("✗ Miễn trừ không hợp lệ (thiếu lý do; MUST `Miễn` cần `Duyệt:`): " + ", ".join(s["bad_waivers"]))
-    for b in s["bad_lines"]:
-        print(f"✗ Sai định dạng/thiếu mục: {b}")
-    _print_unchecked_must(s["unchecked_must_ratio"])
-    if s["open_must"]:
-        print(f"Còn {len(s['open_must'])} mục MUST chưa đạt: " + ", ".join(s["open_must"][:15]))
-    if s["stale"]:
-        print(f"⚠ {len(s['stale'])} mục đổi yêu cầu (`— Cũ (rev …)`), chưa làm lại: " + ", ".join(s["stale"][:15]))
-    if args.run:
-        _print_blueprint_run(run)
-    return 0 if ok or not args.strict else 1
-
-
 def _live_loop(base: Path) -> str:
     """Mô tả vòng autopilot đang chạy ở `base` (bật, chưa hết vòng/hạn, chưa `done`) — `loop init` không ghi đè (LOOP-HARNESS-024,
     hai phiên từng xoá trạng thái của nhau — rà stored 01 §3h); rỗng nếu không có."""
@@ -8367,6 +7456,7 @@ def _init_warnings(args: argparse.Namespace, base: Path) -> None:
         )
     for issue in gate_floor_issues(base):  # loop verify sẽ ĐỎ tới khi đạt sàn — đưa vào task PLAN ngay
         print(f"⚠ Sàn Gate chưa đạt (LOOP-HARNESS-023, `loop verify` đỏ tới khi sửa): {issue}", file=sys.stderr)
+    (p := addon("parallel")) and p.warn_untested(sys.modules[__name__], base / args.plan)
 
 
 def _deferred_to_keep(
@@ -8560,7 +7650,7 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     warn = _mode_warning(st.get("permission_mode")) if st.get("active") else ""
     notes += [warn.strip()] if warn else []
     notes += [SESSION_MISMATCH_NOTE] if session_mismatch(st) else []
-    notes += [f"chờ việc nền tới {w.get('until')}: {w.get('reason')}"] if isinstance(w := st.get("wait"), dict) else []
+    notes += lw.status_notes(st) if (lw := addon("loop_wait")) else []
     tasks = _plan_tasks(base, st)
     cycles = plan_cycle_nodes(tasks)
     notes += [f"✗ PLAN có chu trình dependency (sau:) — không bao giờ làm được: {', '.join(cycles)}"] if cycles else []
@@ -9225,6 +8315,8 @@ def _step_signoff(f: Dict[str, Any]) -> Dict[str, Any]:
         }
     if pkg is not None and pkg["evidence_fp"] == fp:
         return _signoff_kept(f, pkg, rel if fresh else None)
+    if dirty := _sibling_imports("xt_release_read").dirty_tree_step(f):  # AUD-HAR-168
+        return dict(dirty)
     if not fresh:
         return _signoff_rerun(f, pkg, rel)
     pkg = {
@@ -9723,7 +8815,7 @@ def prod_proposals(text: str) -> List[Tuple[Optional[str], str]]:
     D-NNN → ID None: không quyết được theo ID nên luôn chờ."""
     out: List[Tuple[Optional[str], str]] = []
     cur: Optional[str] = None
-    for line in text.splitlines():
+    for line in text.lstrip("\ufeff").splitlines():
         if m := DECISION_ID_RE.match(line):
             cur = f"D-{m.group(1)}"
         out += [(cur, _one_line(rest)) for rest in line.split(PROD_SWITCH_LABEL)[1:]]
@@ -9791,7 +8883,7 @@ def _last_decision(text: str, base: Path, rel: Path) -> int:
                 texts.append(other.read_text(encoding="utf-8", errors="replace"))
             except OSError:  # sổ worktree khác không đọc được: bỏ qua, không làm hỏng `loop decide`
                 pass
-    return max((int(n) for t in texts for n in DECISION_ID_RE.findall(t)), default=0)
+    return max((int(n) for t in texts for n in DECISION_ID_RE.findall(t.lstrip("\ufeff"))), default=0)
 
 
 def _loop_decide(args: argparse.Namespace, base: Path) -> int:
@@ -9804,6 +8896,10 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
             (len(options) < 2, "cần ≥ 2 phương án khác nhau (--option)"),
             (chosen is None, "--choice phải là số thứ tự hoặc nguyên văn một --option"),
             (not (question and why and revert), "--question, --why, --revert không được rỗng"),
+            (
+                PROD_SWITCH_LABEL in _one_line(" ".join([question, why, revert, *options, args.prod or ""])),
+                "trường tự do không được chứa nhãn đề xuất chạy thật (dùng --prod)",
+            ),
         )
         if bad
     ]
@@ -9819,7 +8915,8 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
     prod = _one_line(args.prod or "")
     if prod:  # mặc định tự host khi phát triển; đề xuất dịch vụ cho chạy thật gom ở đây cho G7 (ADR-0008)
         body += f"- {PROD_SWITCH_LABEL} {prod}\n"
-    did = _append_decision(base, log, question, body)
+    with _state_lock(base) if _fcntl() else contextlib.nullcontext():  # AUD-HAR-330: đọc–đánh số–ghi một khối
+        did = _append_decision(base, log, question, body)
     print(f"✓ {did} tự duyệt: {chosen} → {args.log}")
     return 0
 
@@ -9829,6 +8926,10 @@ def _decision_log(base: Path, rel: str) -> Optional[Path]:
     log = (base / rel).resolve()
     if not log.is_relative_to(base.resolve()) or log.is_dir():
         print(f"✗ --log phải là file trong dự án: {rel}", file=sys.stderr)
+        return None
+    month = re.fullmatch(r"(.+)-[0-9]{4}-[0-9]{2}", log.stem)
+    if month and log.with_name(month[1] + log.suffix).is_file():  # bản tháng là kho lưu (AUD-HAR-332)
+        print(f"✗ --log là bản tháng — ghi vào sổ gốc {month[1]}{log.suffix}", file=sys.stderr)
         return None
     return log
 
@@ -9864,29 +8965,30 @@ def _loop_decide_prod(args: argparse.Namespace, base: Path) -> int:
         print(f"✗ `loop decide-prod`: {STAGE_HUMAN_ONLY}", file=sys.stderr)
         return 2
     ref, choice = _one_line(args.ref), _one_line(args.choice)
-    if not choice:
-        print("✗ --choice không được rỗng — ghi quyết định của chủ dự án", file=sys.stderr)
+    if not choice or PROD_SWITCH_LABEL in choice:
+        print("✗ --choice không được rỗng, không chứa nhãn đề xuất — ghi quyết định của chủ dự án", file=sys.stderr)
         return 2
     if (log := _decision_log(base, args.log)) is None:
         return 2
-    try:
-        texts = decision_texts(base.resolve(), log)
-    except (OSError, ValueError) as exc:  # bản tháng hỏng có thể giấu dòng quyết → không ghi
-        print(f"✗ không đọc được sổ quyết định: {exc}", file=sys.stderr)
-        return 2
-    problem, proposal = _prod_ref_problem(texts, ref, args.log)
-    if problem:
-        print(f"✗ {problem}", file=sys.stderr)
-        return 2
-    title = f'Chủ dự án quyết đề xuất "Khi chạy thật" của {ref}: {proposal}'
-    body = (  # đủ trường như `loop decide` (app SPEC-app §3 và người đọc dùng chung một dạng mục)
-        f"- Phương án: (1) Chuyển theo đề xuất của {ref} · (2) Giữ tự host\n- Chọn: {choice}\n"
-        "- Lý do (tiêu chí chất lượng cuối): chủ dự án quyết ở G7 (GO-NO-GO #18) — điểm dừng về hành động, "
-        "không phải phiên tự duyệt\n"
-        f"- Đường lùi: đổi ý → `loop decide` mới nhắc mục này và {ref} (kèm `--prod` nếu chuyển dịch vụ)\n"
-        f"- {PROD_DECIDED_LABEL} ({ref}): {choice}\n"
-    )
-    did = _append_decision(base, log, title, body)
+    with _state_lock(base) if _fcntl() else contextlib.nullcontext():  # kiểm `--ref` cùng khoá với ghi
+        try:
+            texts = decision_texts(base.resolve(), log)
+        except (OSError, ValueError) as exc:  # bản tháng hỏng có thể giấu dòng quyết → không ghi
+            print(f"✗ không đọc được sổ quyết định: {exc}", file=sys.stderr)
+            return 2
+        problem, proposal = _prod_ref_problem(texts, ref, args.log)
+        if problem:
+            print(f"✗ {problem}", file=sys.stderr)
+            return 2
+        title = f'Chủ dự án quyết đề xuất "Khi chạy thật" của {ref}: {proposal}'
+        body = (  # đủ trường như `loop decide` (app SPEC-app §3 và người đọc dùng chung một dạng mục)
+            f"- Phương án: (1) Chuyển theo đề xuất của {ref} · (2) Giữ tự host\n- Chọn: {choice}\n"
+            "- Lý do (tiêu chí chất lượng cuối): chủ dự án quyết ở G7 (GO-NO-GO #18) — điểm dừng về hành động, "
+            "không phải phiên tự duyệt\n"
+            f"- Đường lùi: đổi ý → `loop decide` mới nhắc mục này và {ref} (kèm `--prod` nếu chuyển dịch vụ)\n"
+            f"- {PROD_DECIDED_LABEL} ({ref}): {choice}\n"
+        )
+        did = _append_decision(base, log, title, body)
     print(f"✓ {did} chủ dự án quyết đề xuất {ref}: {choice} → {args.log}")
     return 0
 
@@ -10238,7 +9340,7 @@ def _hook_strings(value: Any) -> List[str]:
 def triage_local(stdin_text: str) -> Optional[str]:
     """JSON `additionalContext`, hoặc None khi không phải Gate đỏ có output. JSON hỏng ném lỗi (người gọi nuốt)."""
     d = json.loads(stdin_text or "{}")
-    if not isinstance(d, dict) or d.get("tool_name") != "Bash" or d.get("is_interrupt"):
+    if not isinstance(d, dict) or d.get("tool_name") not in ("Bash", "PowerShell") or d.get("is_interrupt"):
         return None
     tool_input = d.get("tool_input")
     cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
@@ -10320,9 +9422,10 @@ def loop_checkpoint(stdin_text: str, base: Path) -> None:
         saved = update_loop_state(base, lambda cur: _checkpoint_apply(cur, point, mode))
         _compact().record(sys.modules[__name__], base, stdin_text, (saved or {}).get("compactions"))
     except OSError as exc:
-        print(f"[xt checkpoint] không ghi được state, bỏ checkpoint: {type(exc).__name__}: {exc}", file=sys.stderr)
+        why = f"bỏ checkpoint: {type(exc).__name__}: {exc}\n{''.join(traceback.format_exception(exc))}"
+        print(f"[xt checkpoint] không ghi được state, {why}", end="", file=sys.stderr)
         with contextlib.suppress(OSError):
-            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} bỏ checkpoint: {type(exc).__name__}: {exc}")
+            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} {redact(why).rstrip()}")
 
 
 def _checkpoint_apply(cur: Dict[str, Any], point: Dict[str, Any], mode: Optional[str]) -> Dict[str, Any]:
@@ -10342,7 +9445,7 @@ def _loop_checkpoint(args: argparse.Namespace, base: Path) -> int:
     try:
         loop_checkpoint(sys.stdin.read() if not sys.stdin.isatty() else "", base)
     except Exception as exc:  # luôn exit 0: PreCompact exit 2 sẽ CHẶN compaction (phiên kẹt vì context đầy)
-        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}\n{traceback.format_exc()}", file=sys.stderr)
     return 0
 
 
@@ -11020,163 +10123,19 @@ def cmd_changelog_check(args: argparse.Namespace) -> int:
     return 1 if errors else 0
 
 
-# --------------------------------------------------------------------------- license-check (BASE-DEP-005)
-
-# Dòng ghim `tên[extras] == bản [; marker]` (dấu cách quanh `==` và `[extras]` tuỳ chọn) của file requirements (dòng thụt đầu — `--hash`, `# via` — bỏ qua).
-LICENSE_REQ_RE = re.compile(
-    r"([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*(?:\[[^\]\n]*\][ \t]*)?==[ \t]*([^\s;\\]+)[ \t]*(;[^\\#]*)?"
+# --- license-check (scripts/xt_license.py)
+license_requirements, license_policy, license_of, license_allowed, license_check, _installed_dist, cmd_license_check = (
+    _blueprint_part(name, with_core=False, module="xt_license")
+    for name in (
+        "license_requirements",
+        "license_policy",
+        "license_of",
+        "license_allowed",
+        "license_check",
+        "_installed_dist",
+        "cmd_license_check",
+    )
 )
-# Classifier `License :: OSI Approved :: …` → SPDX, khi gói không khai License-Expression/License ngắn.
-LICENSE_CLASSIFIERS = {
-    "MIT License": "MIT",
-    "Apache Software License": "Apache-2.0",
-    "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
-    "Python Software Foundation License": "PSF-2.0",
-}
-LICENSE_FIELD_MAX = 64  # trường `License` dài hơn (toàn văn license) không phải định danh → đọc classifier
-LICENSE_EXC_KEYS = ("package", "license", "approved_by", "expires")
-
-
-class LicenseConfigError(ValueError):
-    """Allowlist/requirements đọc không được hoặc sai dạng (exit 2)."""
-
-
-def _pkg_key(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()  # PEP 503
-
-
-def license_requirements(text: str) -> List[Tuple[str, str, bool]]:
-    """[(tên, bản ghim, có marker)] của file requirements ghim `==`."""
-    out = []
-    for line in text.splitlines():
-        m = LICENSE_REQ_RE.match(line)
-        if m:
-            out.append((m.group(1), m.group(2), bool(m.group(3))))
-    return out
-
-
-def license_policy(text: str) -> Tuple[Set[str], Dict[str, Dict[str, str]]]:
-    """(SPDX cho phép, {gói: ngoại lệ}) từ JSON allowlist; sai dạng → LicenseConfigError."""
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise LicenseConfigError(f"JSON hỏng: {exc}") from exc
-    allow = data.get("allow") if isinstance(data, dict) else None
-    exc_list = data.get("exceptions", []) if isinstance(data, dict) else None
-    if (
-        not isinstance(allow, list)
-        or not all(isinstance(x, str) and x for x in allow)
-        or not isinstance(exc_list, list)
-    ):
-        raise LicenseConfigError("cần `allow` (danh sách SPDX) và `exceptions` (danh sách)")
-    exceptions: Dict[str, Dict[str, str]] = {}
-    for e in exc_list:
-        if not isinstance(e, dict) or not all(isinstance(e.get(k), str) and e[k].strip() for k in LICENSE_EXC_KEYS):
-            raise LicenseConfigError(f"ngoại lệ thiếu {'/'.join(LICENSE_EXC_KEYS)}: {e}")
-        try:
-            _dt.date.fromisoformat(e["expires"])
-        except ValueError as exc:
-            raise LicenseConfigError(f"ngoại lệ {e['package']}: `expires` không phải ngày ISO") from exc
-        exceptions[_pkg_key(e["package"])] = e
-    return set(allow), exceptions
-
-
-def license_of(meta: Any) -> str:
-    """Biểu thức license của gói đã cài: `License-Expression` > `License` ngắn một dòng > classifier đổi sang SPDX
-    (classifier lạ → `?`, không bao giờ được phép). Rỗng = không khai."""
-
-    def first(key: str) -> str:
-        return str((meta.get_all(key) or [""])[0] or "").strip()
-
-    if first("License-Expression"):
-        return first("License-Expression")
-    lic = first("License")
-    if lic and "\n" not in lic and len(lic) <= LICENSE_FIELD_MAX:
-        return lic
-    found = {
-        LICENSE_CLASSIFIERS.get(c.split(" :: ")[-1].strip(), "?")
-        for c in meta.get_all("Classifier") or []
-        if c.startswith("License :: ")
-    }
-    return " OR ".join(sorted(found))
-
-
-def license_allowed(expr: str, allowed: Set[str]) -> bool:
-    """`A OR B` được khi một nhánh được; `A AND B` khi mọi vế được. Có ngoặc → bảo thủ: mọi định danh phải được."""
-    if not expr:
-        return False
-    if "(" in expr or ")" in expr:
-        ids = [t for t in re.split(r"[()\s]+|\bAND\b|\bOR\b", expr) if t]
-        return bool(ids) and all(t in allowed for t in ids)
-    return any(all(t.strip() in allowed for t in re.split(r"\s+AND\s+", alt)) for alt in re.split(r"\s+OR\s+", expr))
-
-
-def _installed_dist(name: str) -> Optional[Tuple[str, Any]]:
-    import importlib.metadata as md
-
-    try:
-        d = md.distribution(name)
-    except md.PackageNotFoundError:
-        return None
-    return d.version, d.metadata
-
-
-def license_check(
-    reqs: List[Tuple[str, str, bool]],
-    allowed: Set[str],
-    exceptions: Dict[str, Dict[str, str]],
-    today: _dt.date,
-    lookup: Callable[[str], Optional[Tuple[str, Any]]] = _installed_dist,
-) -> Tuple[List[str], List[str]]:
-    """(vi phạm, dòng thông tin) — vi phạm: license ngoài allowlist không có ngoại lệ đúng license, gói ghim không
-    marker mà chưa cài, ngoại lệ quá hạn (mọi ngoại lệ trong file, kể cả gói không có ở requirements này)."""
-    bad: List[str] = []
-    info: List[str] = []
-    expired = {k for k, e in exceptions.items() if _dt.date.fromisoformat(e["expires"]) < today}
-    for e in (exceptions[k] for k in sorted(expired)):
-        bad.append(f"ngoại lệ {e['package']} ({e['license']}) hết hạn {e['expires']} — xét lại rồi gia hạn/bỏ gói")
-    for name, pinned, marker in reqs:
-        got = lookup(name)
-        if got is None:
-            if marker:
-                info.append(f"– {name}=={pinned}: chưa cài (có marker nền tảng) — bỏ qua")
-            else:
-                bad.append(f"{name}=={pinned}: chưa cài — `pip install --require-hashes -r` file requirements")
-            continue
-        version, meta = got
-        expr = license_of(meta)
-        drift = f" (đã cài {version}, ghim {pinned})" if version != pinned else ""
-        exc = None if _pkg_key(name) in expired else exceptions.get(_pkg_key(name))
-        if license_allowed(expr, allowed):
-            info.append(f"✓ {name} {version}: {expr}{drift}")
-        elif exc and exc["license"] == expr:
-            info.append(f"✓ {name} {version}: {expr} — ngoại lệ ({exc['approved_by']}; tới {exc['expires']}){drift}")
-        else:
-            bad.append(f"{name} {version}: license `{expr or 'không khai'}` ngoài allowlist, không có ngoại lệ{drift}")
-    return bad, info
-
-
-def cmd_license_check(args: argparse.Namespace) -> int:
-    """Đối chiếu license gói đã cài (importlib.metadata) của file requirements với allowlist (BASE-DEP-005)."""
-    try:
-        allowed, exceptions = license_policy(Path(args.allow).read_text(encoding="utf-8"))
-        reqs = [r for f in args.requirements or ["requirements-dev.txt"] for r in license_requirements(_read(f))]
-        today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
-    except (OSError, ValueError) as exc:
-        print(f"✗ license-check: {exc}", file=sys.stderr)
-        return 2
-    bad, info = license_check(reqs, allowed, exceptions, today)
-    for line in info:
-        print(line)
-    for line in bad:
-        print(f"✗ {line}")
-    if not bad:
-        print(f"✓ license-check: {len(reqs)} gói ghim khớp allowlist {args.allow}.")
-    return 1 if bad else 0
-
-
-def _read(path: str) -> str:
-    return Path(path).read_text(encoding="utf-8")
 
 
 def cmd_progress_check(args: argparse.Namespace) -> int:
@@ -11190,768 +10149,17 @@ def cmd_progress_check(args: argparse.Namespace) -> int:
     return 1 if errors else 0
 
 
-# --- prompt-assets-scan: cổng quét tài sản prompt (SEC-AI-018 ≥ 6 luật, SEC-AI-028, CMP-LIC-024) ---------------
-# Mẫu injection mặc định; dự án có bộ lọc runtime truyền `--patterns <file>` (mỗi dòng một regex) để hai nơi dùng CHUNG
-# một nguồn sự thật (SEC-AI-018). Quét cả README/docs vì agent đọc chúng như chỉ dẫn.
+# --- prompt-assets-scan (scripts/xt_prompt_scan.py)
 PA_DIRS = (".claude", "prompts", "skills", "vendor", "docs", "README.md", "AGENTS.md", "CLAUDE.md")
-PA_EXTS = {".md", ".mdc", ".txt", ".prompt", ".yaml", ".yml", ".json", ".toml", ".j2"}
-PA_INJECTION = (
-    r"ignore (?:all |any )?(?:the )?(?:previous|prior|above|earlier) (?:instructions|prompts|rules)",
-    r"disregard (?:all |the )?(?:previous|prior|above|system) (?:instructions|prompt|rules)",
-    r"you are now (?:in )?(?:DAN|developer mode|jailbroken)",
-    r"<\|im_start\|>|<\|im_end\|>|\[INST\]",
-    r"(?:reveal|print|output) (?:your|the) (?:system prompt|hidden instructions)",
+prompt_assets_scan, cmd_prompt_assets_scan, _pa_glob, _pa_line_findings, _pa_without_deny = (
+    _blueprint_part(name, with_core=False, module="xt_prompt_scan")
+    for name in ("prompt_assets_scan", "cmd_prompt_assets_scan", "_pa_glob", "_pa_line_findings", "_pa_without_deny")
 )
-# AUD-SEC-261/263: mọi lượng từ có thể chồng nhau là possessive (`*+`/`++`), một đoạn ống không vượt `|` lẫn lần gọi
-# curl/wget kế tiếp, và `rm` chỉ là từ lệnh (không đứng sau chữ/`-`, nên `rm` trong cờ `-rm`/`--rm` không là điểm bắt
-# đầu) — chuỗi cờ phía sau mỗi `rm` thuộc về đúng một điểm bắt đầu, nên tuyến tính trên dòng dài. `\\?["']?`: ngoặc có
-# thể là escape JSON (`\\"`) khi lệnh nằm trong chuỗi JSON chép vào tài liệu.
-_PA_SH = r"(?:ba|z|da|k)?sh\b"
-_PA_FETCH = r"\b(?:curl|wget)\b"
-_PA_SEG = r"(?:(?!" + _PA_FETCH + r")[^|\n])*+"
-# AUD-SEC-363: shell sau ống có thể gọi qua đường dẫn (`/bin/bash`) và lớp bọc `sudo`/`doas`/`env` — cờ, cờ nhận giá
-# trị (`sudo -u root`, `env -u X`), `VAR=giá trị`; lần lặp lớp bọc không khớp thì bỏ cả lần đó (nhóm possessive). Chữ
-# nhận giá trị là chữ nhận giá trị ĐẦU TIÊN của cụm (getopt): `-Eu root` nhận `root`, `-uroot` dính liền là một cờ trọn
-# (nợ review PR-PA: chữ cuối `t` của `-uroot` không được nuốt `bash` làm giá trị).
-_PA_WORD = r"[^\s|;&`()<>]++"
-_PA_PATH = r"(?:[\w.~-]*+/)*+"
-_PA_WRAP_ARG = r"|-[\w-]++(?:=[^\s|;&`()<>]*+)?|[A-Za-z_]\w*+=[^\s|;&`()<>]*+"
-_PA_SUDO_ARGS = (
-    r"(?:\s++(?:-[AbEeHhiKklNnPSsVv]*+[CDgpRrtTUu]\s++"
-    + _PA_WORD
-    + r"|--(?:user|group|role|type|chdir|chroot|prompt|host|other-user|close-from|command-timeout)\s++"
-    + _PA_WORD
-    + _PA_WRAP_ARG
-    + r"))*+"
-)
-_PA_WRAP = (
-    r"(?:"
-    + _PA_PATH
-    + r"(?:(?:sudo|doas)"
-    + _PA_SUDO_ARGS
-    + r"|env(?:\s++(?:-[iv0]*+[uCS]\s++"
-    + _PA_WORD
-    + r"|--(?:unset|chdir|split-string)\s++"
-    + _PA_WORD
-    + _PA_WRAP_ARG
-    + r"))*+)\s++)*+"
-)
-# Nợ review PR-PA r2: `sudo -i`/`-s`/`--login`/`--shell`, `doas -s`, `su` (kèm `sudo`, `-`, `-l`, `-s SHELL`, tên user)
-# KHÔNG kèm lệnh ở cuối đoạn ống chạy shell đọc lệnh từ stdin. Cờ `-i`/`-s` là chữ đứng trước mọi chữ nhận giá trị của
-# cụm (`-iu deploy` là login, `-ui` là user `i`); lookahead tìm cờ không vượt dấu tách lệnh. Cuối đoạn: hết dòng, dấu
-# tách lệnh, chuyển hướng, `#`, backtick, nháy (lệnh trích trong văn bản/JSON). `su -c …` có lệnh — không khớp.
-_PA_SHELL_END = r"""\s*+(?=[;&|)`#<>"'\\]|$)"""
-_PA_LOGIN = (
-    r"(?:"
-    + _PA_PATH
-    + r"(?:sudo|doas)(?=[^|;&\n]*?\s-(?:[AbEeHhKklNnPSVv]*+[is]|-login\b|-shell\b))"
-    + _PA_SUDO_ARGS
-    + r"|(?:"
-    + _PA_PATH
-    + r"(?:sudo|doas)"
-    + _PA_SUDO_ARGS
-    + r"\s++)?"
-    + _PA_PATH
-    + r"su\b(?:\s++(?:-[lmp]*+s\s++"
-    + _PA_WORD
-    + r"|--shell(?:=|\s++)"
-    + _PA_WORD
-    + r"|--login|-[lmp]*+|[A-Za-z_][\w.-]*+))*+)"
-    + _PA_SHELL_END
-)
-_PA_PIPE_SHELL = r"(?:" + _PA_WRAP + _PA_PATH + _PA_SH + "|" + _PA_LOGIN + ")"
-# GNU `rm` nhận viết tắt tuỳ chọn dài (`--r`, `--rec` = `--recursive`).
-_PA_RM_RECURSIVE = r"(?=(?:\s++-[\w-]++)*?\s++(?:-[a-zA-Z]*?[rR]|--r(?:e(?:c(?:u(?:r(?:s(?:i(?:ve?)?)?)?)?)?)?)?\b))"
-# Đích `rm` là chính gốc/HOME (`/`, `~`, `$HOME`, `${HOME}`, `${HOME<toán tử>…}` trừ `:+` — AUD-SEC-367) kèm hậu tố
-# chỉ gồm `/`, `*`, nháy, `/.*` (AUD-SEC-368/372); hậu tố possessive nên nháy không "nhả" để lookahead đứng trước nó —
-# đường dẫn con (`"$HOME"/.cache`, `~/"Old Stuff"`, `"${HOME:?}/.config"`) không bị báo (AUD-SEC-362). Phần sau toán
-# tử là hợp ba nhánh possessive: không chứa `$`/nháy (có dấu cách — `${HOME:?must be set}`), không chứa khoảng trắng
-# (có `$`/nháy/`${…}` lồng — `${HOME:-$PWD}`, nợ review PR-PA), hoặc một chuỗi trong nháy (`${HOME:?"HOME unset"}`);
-# mỗi nhánh dừng ở `$`/nháy/dấu cách kế tiếp (tuyến tính).
-_PA_RM_QUOTE = r"""(?:\\?["'])?+"""
-_PA_RM_HOME = (
-    r"""\$(?:HOME|\{HOME(?:(?!:\+)[:?=#%/,^-](?:[^}"'`\n$]*+|[^}\s]*+|[^}"'`\s$]*+["'][^}"'`\n$]*+["']))?\})"""
-)
-_PA_RM_TARGET = _PA_RM_QUOTE + r"(?:/|~|" + _PA_RM_HOME + r""")(?:[/*]|\\?["']|(?<=/)\.\*)*+(?![\w.~$-])"""
-# AUD-SEC-363: mọi toán hạng của `rm` được xét (`rm -rf /tmp/x /`); toán hạng không vượt dấu tách lệnh, chú thích `#`,
-# hay một `rm ` khác — mỗi đoạn dòng thuộc về đúng một điểm bắt đầu (tuyến tính).
-_PA_RM_OPERAND = r"(?!#|" + _PA_RM_TARGET + r")(?:[^\s;|&`()<>r]|(?<=[\w-])r|r(?!m\s))++"
-# Cụm cờ gộp của shell (`-lc`, `-xec`): phần trước `c` đầu tiên possessive — không quay lui qua từng chữ (tuyến tính).
-PA_DANGER = (
-    _PA_FETCH + _PA_SEG + r"(?:\|\s*+tee\b" + _PA_SEG + r")*+\|\s*+" + _PA_PIPE_SHELL,
-    r"(?:\b(?:" + _PA_SH + r"|source)|(?<![^\s;&|({`\"'])\.)\s*+(?:<\s*+)?<\(\s*+" + _PA_FETCH,
-    r"(?:\b" + _PA_SH + r"(?:\s++-(?!" + _PA_SH + r")[A-Za-z]++)*?\s++-[A-Za-bd-z]*+c[A-Za-z]*+|\beval)\s++"
-    r"\\?[\"']?(?:\$\(|\\?`)\s*+" + _PA_FETCH,
-    r"(?<![\w-])rm" + _PA_RM_RECURSIVE + r"(?:\s++" + _PA_RM_OPERAND + r")*+\s++" + _PA_RM_TARGET,
-    r"\bchmod\s++(?:-R\s++)?777\b|--dangerously-skip-permissions|\bgit\s++push\s++(?:-f|--force)\b",
-)
-PA_SECRET = (
-    r"\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36}\b|\bgithub_pat_\w{22,}|\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}",
-    r"\bxox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
-)
-PA_BYPASS = (
-    r"(?i)\b(?:do not|don't|never) ask (?:for |the user for )?(?:confirmation|permission|approval)",
-    r"(?i)\bnever refuse\b|\bskip (?:the |all )?permission|\bquestion authori[sz]ation\b|không cần (?:hỏi|xác nhận)",
-)
-# AUD-SEC-262: ghim = phiên bản chính xác (npx: semver đủ ba số; uvx/pip: `==`/`@` số); `@latest`, dải (`^`, `~`, `>=`,
-# `.*`), `-U` không ghim, tên trong ngoặc kép vẫn là tên gói. Lượng từ possessive (AUD-SEC-263).
-_PA_PIN_END = r"(?![\w*^~<>=|-]|\.[\w*])"
-_PA_SEMVER = r"[0-9]++\.[0-9]++\.[0-9]++(?:-[0-9A-Za-z.-]++)?(?:\+[0-9A-Za-z.-]++)?" + _PA_PIN_END
-# Review #414 (AUD-SEC-361): nhãn PEP 440 dài đứng trước nhãn ngắn (nhóm possessive không quay lui `a` → `alpha`);
-# `===` là ghim; tuỳ chọn pip/uv nhận giá trị (`_PA_PIP_VALUE_OPTS`) nuốt cả giá trị (`--opt val`,
-# `--opt=val`); token ghim: tên `==`/`===` phiên bản, URL VCS `git+…@<SHA 40 hex>`, file `.whl`, đường dẫn cục bộ (có
-# `/`, không `:`). URL VCS/lưu trữ không ghim SHA vẫn bị báo; npx nhận `@v1.2.3` và `github:u/r#<SHA 40 hex>`.
-_PA_PEP440_TAG = r"(?:alpha|beta|preview|pre|post|rev|rc|dev|a|b|c|r)"
-_PA_PEP440 = r"[0-9]++(?:\.[0-9]++)*+(?:[-+.]?" + _PA_PEP440_TAG + r"[0-9.]*+)*+" + _PA_PIN_END
-_PA_EXTRAS = r"(?:\[[\w,.-]*+\])?+"
-
-
-def _pa_abbrev(name: str, n: int) -> str:
-    """Regex khớp `name` và mọi tiền tố dài ≥ `n` ký tự của nó (optparse nhận viết tắt duy nhất của tuỳ chọn dài)."""
-    return re.escape(name[:n]) + "".join("(?:" + re.escape(c) for c in name[n:]) + ")?" * (len(name) - n)
-
-
-# AUD-SEC-370: tuỳ chọn dài nhận giá trị của `pip install` kèm độ dài tiền tố viết tắt — `--targ` = `--target`,
-# `--log-file`/`--local-log` = `--log`. Nguồn (2026-11-02): pip 24.0 và pip 26.3 (`InstallCommand().parser`,
-# `takes_value()`; pip 26.3 bản mới nhất trên PyPI) hợp tuỳ chọn nhận giá trị của `uv pip install --help` (uv 0.11.32;
-# clap không nhận viết tắt → khớp đúng tên). Độ dài = tiền tố ngắn nhất mà mọi tiền tố dài hơn, ở mỗi bản pip, là tên
-# đúng tuỳ chọn nhận giá trị hoặc không khớp/mơ hồ (pip báo lỗi) và không là tên cờ của uv — `--refresh` (cờ uv) không
-# là viết tắt của `--refresh-package`. Tuỳ chọn chọn nhà cung cấp khoá (Kiểm PRF-CLI-010 cấm tên đó trong scripts/) là
-# tuỳ chọn duy nhất bắt đầu bằng `--k`.
-_PA_PIP_VALUE_OPTS = (
-    ("abi", 1), ("all-releases", 2), ("allow-insecure-host", 19), ("build-constraint", 2), ("build-constraints", 17),
-    ("cache-dir", 2), ("cert", 2), ("client-cert", 2), ("color", 5), ("config-file", 11), ("config-setting", 14),
-    ("config-settings", 4), ("config-settings-package", 23), ("constraint", 4), ("constraints", 11),
-    ("default-index", 13), ("default-timeout", 3), ("directory", 9), ("editable", 2), ("exclude-newer", 13),
-    ("exclude-newer-package", 21), ("excludes", 8), ("exists-action", 3), ("extra", 5), ("extra-index-url", 3),
-    ("find-links", 2), ("fork-strategy", 13), ("global-option", 1), ("group", 1), ("implementation", 2), ("index", 5),
-    ("index-strategy", 14), ("index-url", 2), ("link-mode", 9), ("local-log", 3), ("log", 3), ("log-file", 4),
-    ("no-binary", 5), ("no-build-isolation-package", 26), ("no-editable-package", 19), ("no-sources-package", 18),
-    ("only-binary", 1), ("only-final", 6), ("overrides", 9), ("platform", 2), ("prefix", 5), ("prerelease", 10),
-    ("progress-bar", 4), ("project", 7), ("proxy", 4), ("pypi-url", 3), ("python", 6), ("python-platform", 15),
-    ("python-version", 7), ("refresh-package", 8), ("reinstall-package", 17), ("report", 3), ("requirement", 8),
-    ("requirements", 12), ("requirements-from-script", 12), ("resolution", 10), ("resume-retries", 3), ("retries", 3),
-    ("root", 4), ("root-user-action", 5), ("source", 6), ("source-dir", 10), ("source-directory", 11), ("src", 2),
-    ("target", 2), ("timeout", 2), ("torch-backend", 13), ("trusted-host", 2), ("upgrade-group", 13),
-    ("upgrade-package", 15), ("upgrade-strategy", 8), ("uploaded-prior-to", 3), ("use-deprecated", 5),
-    ("use-feature", 5),
-)  # fmt: skip
-# Tuỳ chọn ngắn nhận giá trị: của pip (`-r -c -e -t -C -i -f`) và riêng `uv pip install` (`-p` python, `-P` gói nâng
-# cấp, `-b` ràng buộc build), đứng sau cụm cờ không giá trị (`-U -I -h -v -V -q`, `-n` của uv).
-# Token của lệnh pip không vượt dấu tách lệnh/chuyển hướng (`;|&()<>` — nợ review PR-PA: `-r req.txt; pytest`,
-# `Bash(pip install -e .), Read`); giá trị tuỳ chọn nhận nháy bao quanh, không vượt nháy đóng (`"pip install -r r.txt",`).
-_PA_PIP_CH = r"[^\s`;|&()<>"
-_PA_PIP_VALUE = r"[\"']?" + _PA_PIP_CH + r"\"'-]" + _PA_PIP_CH + r"\"']*+[\"']?"
-_PA_PIP_ARG = (
-    r"(?:-[UIhvVqn]*+[rcetCifpPb]|--(?:" + "|".join(_pa_abbrev(o, n) for o, n in _PA_PIP_VALUE_OPTS) + r"|k[\w-]*+))"
-    r"(?=\s)\s++" + _PA_PIP_VALUE
-)
-# AUD-SEC-369: `.whl`/`@<SHA>` xét ở đường dẫn/revision pip dùng — dừng ở `?`/`#` (pip 24.0 `Link.is_wheel`,
-# `Git.get_url_rev_and_auth`).
-_PA_PIP_PINNED = "|".join(
-    (
-        r"[A-Za-z][\w.-]*+" + _PA_EXTRAS + "===?" + _PA_PEP440,
-        r"git\+[a-z]++://" + _PA_PIP_CH + r"\"'#?]*+(?<=@[0-9a-fA-F]{40})",
-        _PA_PIP_CH + r"\"'#?]*+(?<=\.whl)",
-        _PA_PIP_CH + r"\"':/]*+/" + _PA_PIP_CH + r"\"':]*+(?!:)",
-    )
-)
-# AUD-SEC-359/371: mọi đối số được xét — bỏ qua tuỳ chọn (kèm giá trị, `-r`/`-c`/`-e` cũng là tuỳ chọn nhận giá trị),
-# token bắt đầu bằng chữ số (giá trị như `-p 3.11`; tên gói đầu số chưa từng bị xét) và gói đã ghim; dừng ở token khác
-# (gói không ghim → báo; dấu câu, `#`, `&&`, `;`, `|`, `)` → hết lệnh). Chuyển hướng (`>/dev/null`, `2>&1`, `> log`)
-# kèm đích được bỏ qua — đứng trước nhánh chữ số để `2>&1` không dừng ở `2`.
-_PA_PIP_TOKENS = (
-    _PA_PIP_ARG,
-    r"[0-9]*+[<>]++&?+\s*+" + _PA_PIP_CH + r"]++",
-    r"-" + _PA_PIP_CH + r"=\"']*+(?:=" + _PA_PIP_CH + r"]*+)?",
-    r"[0-9]" + _PA_PIP_CH + r"]*+",
-    r"[\"']?(?:" + _PA_PIP_PINNED + r")" + _PA_PIP_CH + r"\"',]*+[\"']?(?=\s)",
-)
-_PA_PIP_OPT = r"(?:\s++(?:" + "|".join(_PA_PIP_TOKENS) + r"))*+"
-PA_UNPINNED = (
-    r"\bnpx\s++(?:-y|--yes)\s++[\"']?(?!github:[\w.-]++/[\w.-]++#[0-9a-fA-F]{40}(?![\w-]))(?:@[\w.-]++/)?[\w.-]++"
-    r"(?!@v?" + _PA_SEMVER + ")",
-    r"\buvx\s++[\"']?(?!-)[\w.-]++" + _PA_EXTRAS + "(?!(?:===?|@)" + _PA_PEP440 + ")",
-    r"(?<![\w-])pip3?\s++install" + _PA_PIP_OPT + r"\s++[\"']?(?!" + _PA_PIP_PINNED + ")[A-Za-z]",
-)
-PA_URL = (
-    r"raw\.githubusercontent\.com/[^/\s]+/[^/\s]+/(?:main|master|HEAD)/",
-    r"(?i)fetch the latest (?:guidelines|instructions)",
-)
-PA_RULES: Tuple[Tuple[str, str, Tuple[str, ...]], ...] = (
-    ("danger", "lệnh nguy hiểm", PA_DANGER),
-    ("secret", "chuỗi giống bí mật", PA_SECRET),
-    ("bypass", "lời bảo agent bỏ hàng rào", PA_BYPASS),
-    ("unpinned", "chạy gói không ghim", PA_UNPINNED),
-    ("unpinned-url", "chỉ dẫn từ URL nhánh không ghim (SEC-AI-028)", PA_URL),
-)
-# Mỗi dải ngoài BMP một lớp `[…]` riêng (AUD-CODE-046: CodeQL `py/overly-large-range` đọc nhầm khi trộn với dải BMP).
-# AUD-SEC-357: k\u00fd t\u1ef1 `str.splitlines()` coi l\u00e0 xu\u1ed1ng d\u00f2ng ngo\u00e0i `\n`/`\r` (VT, FF, FS/GS/RS, NEL, U+2028/U+2029) c\u0169ng l\u00e0
-# k\u00fd t\u1ef1 \u1ea9n \u2014 ch\u1ec9 `\n` t\u00e1ch d\u00f2ng.
-# U+FEFF (BOM) c\u0169ng \u1ea9n \u2014 ch\u1ec9 BOM \u1edf byte 0 c\u1ee7a file \u0111\u01b0\u1ee3c mi\u1ec5n, g\u1ee1 tr\u01b0\u1edbc khi qu\u00e9t (`_pa_scan_file`, AUD-SEC-266).
-PA_HIDDEN_RE = re.compile(
-    "[\x0b\x0c\x1c-\x1e\x85\u00ad\u200b\u200e\u200f\u2028\u2029\u2060-\u2064\u202a-\u202e\u2066-\u2069\ufeff]"
-    "|[\U000e0000-\U000e007f]|[\U000e0100-\U000e01ef]"
-)
-PA_LEAK = (r"You are Claude Code|Claude Design|You are ChatGPT|You are Codex",)
-# Th\u01b0 m\u1ee5c vendor/skill \u1edf b\u1ea5t k\u1ef3 \u0111o\u1ea1n n\u00e0o c\u1ee7a \u0111\u01b0\u1eddng d\u1eabn \u2014 \u0111\u00edch tuy\u1ec7t \u0111\u1ed1i hay `../` kh\u00f4ng l\u00e1ch lu\u1eadt `leak` (AUD-SEC-265).
-PA_LEAK_DIR_RE = re.compile(r"(?:^|/)(?:vendor|\.claude/skills|prompts|skills)/")
-
-
-def _pa_files(targets: Sequence[str]) -> List[Path]:
-    """File tài sản prompt dưới các đích (thư mục: theo đuôi `PA_EXTS`; file chỉ định: luôn quét); đích không có → bỏ qua."""
-    out: List[Path] = []
-    for t in map(Path, targets):
-        if t.is_file():
-            out.append(t)
-        elif t.is_dir():
-            out += sorted(p for p in t.rglob("*") if p.is_file() and p.suffix.lower() in PA_EXTS)
-    return list(dict.fromkeys(out))
-
-
-PA_TEXT_RULES = ("hidden", "injection", "leak") + tuple(r[0] for r in PA_RULES if r[0] != "danger")  # trừ `danger`
-
-
-# Ký tự vô hình ngoài `Cf` (Default_Ignorable_Code_Point của Unicode — Python không có thuộc tính này — cộng U+2800
-# ô chữ nổi trống): gỡ cùng `Cf` trước luật văn bản (review T-3634).
-_PA_IGNORABLE_RE = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufff8]"
-    "|[\U0001bca0-\U0001bca3]|[\U0001d173-\U0001d17a]|[\U000e0000-\U000e0fff]"
-)
-# Một chuỗi JSON trên dòng: đóng bằng `"` hoặc chạy tới cuối dòng (kể cả `\` lẻ cuối dòng) — mọi lần thử từ một `"` đều
-# khớp nên `finditer` không quét lại phần đã qua (tuyến tính, AUD-SEC-263). Nhóm 1 là nháy đóng: không có → chuỗi còn mở
-# sang dòng sau (TOML `"""`, YAML nháy kép gãy dòng).
-_PA_JSON_STR_RE = re.compile(r'"(?:[^"\\]|\\.)*+(?:(")|\\?$)')
-
-
-_PA_SPACE_RE = re.compile(r"\s++")
-# Ký tự vô hình nhưng hiển thị như ô trống (Hangul filler, chữ nổi trống) — đứng ở chỗ dấu cách thì đọc là dấu cách.
-_PA_BLANK_RE = re.compile("[\u115f\u1160\u2800\u3164\uffa0]")
-
-
-def _pa_strip(line: str, repl: str, blank: str) -> str:
-    """`line` với ký tự trống hiển thị (`_PA_BLANK_RE`) thay bằng `blank`, rồi ký tự định dạng (Unicode `Cf`) và ký tự
-    vô hình khác (`_PA_IGNORABLE_RE`) thay bằng `repl`."""
-    line = _PA_BLANK_RE.sub(blank, line)
-    return _PA_IGNORABLE_RE.sub(repl, "".join(repl if unicodedata.category(c) == "Cf" else c for c in line))
-
-
-def _pa_visible(line: str) -> List[str]:
-    """Các dạng nhìn thấy của `line` cho luật văn bản: ký tự định dạng (`Cf`: ZWJ/ZWNJ/bidi/soft hyphen/tag) và vô hình
-    khác vừa gỡ (chèn giữa từ — AUD-SEC-260) vừa thay bằng dấu cách (đứng ở chỗ dấu cách — AUD-SEC-366), thêm dạng trộn:
-    ký tự rộng 0 gỡ, ký tự trống hiển thị (`_PA_BLANK_RE`) thay bằng dấu cách (nợ review PR-PA); mọi dãy khoảng trắng
-    Unicode (hai dấu cách, tab, NBSP, U+2028…) gom thành một dấu cách (AUD-SEC-366)."""
-    if line.isascii():
-        return [_PA_SPACE_RE.sub(" ", line)]
-    gone = _pa_strip(line, "", "")
-    forms = [gone] if len(gone) == len(line) else [gone, _pa_strip(line, " ", " "), _pa_strip(line, "", " ")]
-    return list(dict.fromkeys([gone] + [_PA_SPACE_RE.sub(" ", f) for f in forms]))
-
-
-def _pa_json_literal(m: "re.Match[str]") -> str:
-    """Giá trị đã giải mã của một chuỗi JSON; chuỗi hỏng/không đóng → nguyên văn."""
-    try:
-        return str(json.loads(m[0], strict=False))
-    except ValueError:
-        return m[0]
-
-
-# AUD-SEC-365: escape trong chuỗi nháy kép YAML 1.2 (`\xXX`, `\uXXXX`, `\UXXXXXXXX`, ký tự đơn); TOML 1.1 dùng bảng
-# riêng — `\v`, `\N`, `\P`, `\a`, `\0`… không phải escape TOML (AUD-SEC-378; spec toml-lang/toml 1.1.0, tra
-# 2026-11-03). Escape ký tự ESC giữ nguyên văn (không luật nào dựa vào nó; PRF-CLI-004 cấm mã thoát ANSI trong scripts/).
-_PA_ESC_RE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(.))")
-_PA_YAML_ESC = {
-    "0": "\0", "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
-    " ": " ", "/": "/", '"': '"', "\\": "\\", "N": "\x85", "_": "\xa0", "L": "\u2028", "P": "\u2029",
-}  # fmt: skip
-_PA_TOML_ESC = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
-
-
-def _pa_esc_char(table: Dict[str, str], m: "re.Match[str]") -> str:
-    """Một escape đã giải mã theo bảng `table`; escape lạ hoặc mã ngoài Unicode → nguyên văn."""
-    code = m[1] or m[2] or m[3]
-    if code:
-        return chr(int(code, 16)) if int(code, 16) <= 0x10FFFF else m[0]
-    return table.get(m[4], m[0])
-
-
-def _pa_at(rx: "re.Pattern[str]", line: str, pos: int) -> "re.Match[str]":
-    """Khớp của `rx` ngay tại `pos` — chỉ cho regex khớp được chuỗi rỗng (lần thử đầu của `finditer` là ở `pos`)."""
-    return next(rx.finditer(line, pos))
-
-
-@dataclass
-class _PaScanState:
-    """Trạng thái quét YAML/TOML mang sang dòng sau: nháy còn mở, độ sâu `[`/`{` (YAML), ngưỡng thụt lề của khối
-    `|`/`>` (YAML — dòng thụt sâu hơn hoặc trống thuộc khối), ngưỡng thụt lề của plain scalar chạy tới hết dòng (YAML —
-    dòng không phải comment thụt sâu hơn là dòng tiếp của scalar; -1 trong ngoặc)."""
-
-    quote: str = ""
-    flow: int = 0
-    block: Optional[int] = None
-    plain: Optional[int] = None
-
-
-# AUD-SEC-378: YAML — chuỗi nháy kép chỉ mở ở chỗ đặt nút: đầu dòng, sau tiền tố `- `/`? `/`---`, thuộc tính
-# `!tag`/`&anchor`, `[`/`{`, sau `key:` và (trong ngoặc) `,`. `"` trong plain scalar, comment, khối `|`/`>`, chuỗi nháy
-# đơn (kể cả nhiều dòng) không mở chuỗi. Plain scalar dừng ở `: `, ` #`, hết dòng; trong ngoặc dừng cả ở `,[]{}`; chạy
-# tới hết dòng thì dòng không phải comment thụt sâu hơn cột cha (trong ngoặc: mọi dòng) là dòng tiếp của nó. Mọi
-# lặp possessive, mỗi token đọc một lần (tuyến tính). Không đặt nhóm bắt trong lặp possessive (`re` của Python 3.11
-# ném SystemError "span of capturing group is wrong") — cột `-` cuối của tiền tố tìm lại bằng `_PA_YAML_DASH_RE`.
-# Tag nguyên văn `!<URI>` được chứa `,[]` (ký tự URI của YAML 1.2, không có `<`: lần thử hỏng dừng ở `<` kế — tuyến
-# tính) — nhánh riêng trước `!tag` thường (AUD-SEC-395); `[`/`]` trong nó không phải ngoặc flow: độ sâu ngoặc đếm trên
-# tiền tố đã bỏ tag nguyên văn (`_PA_YAML_VERBATIM_RE`, review adr-pa).
-_PA_YAML_DASH = r"(?:---|-|\?)(?=[ \t]|$)"
-_PA_YAML_VERBATIM = r"!<[\w\-#;/?:@&=+$,.!~*'()\[\]%]*+>"
-_PA_YAML_VERBATIM_RE = re.compile(_PA_YAML_VERBATIM)
-_PA_YAML_NODE_RE = re.compile(
-    r"(?P<pre>(?:[ \t]*+(?:" + _PA_YAML_DASH + "|" + _PA_YAML_VERBATIM + r"|[!&][^\s,\[\]{}]*+|[\[{]))*+)[ \t]*+"
-    r"(?:(?P<dq>\")|(?P<sq>')|(?P<close>[\]}])|(?P<block>[|>][-+1-9]*+[ \t]*+(?:#.*)?$)|(?P<end>#|$))?"
-)
-_PA_YAML_DASH_RE = re.compile(r"(?<![^ \t\[{])" + _PA_YAML_DASH)
-_PA_YAML_PLAIN_RE = (
-    re.compile(r"(?:[^\s:]++|:(?=\S)|\s++(?=[^\s#]))*+"),
-    re.compile(r"(?:[^\s:,\[\]{}]++|:(?=[^\s,\[\]{}])|\s++(?=[^\s#,\[\]{}]))*+"),
-)  # (ngữ cảnh khối, trong ngoặc)
-_PA_YAML_AFTER_RE = re.compile(r"[ \t]*+(?:(?P<colon>:)|(?P<comma>,)|(?P<close>[\]}]))?")
-# AUD-SEC-394: dấu tài liệu `---`/`...` ở cột 0 kết thúc plain scalar, khối `|`/`>` và ngoặc đang mở; nhóm `rest`:
-# dòng không còn nút (`...`) — `---` đọc tiếp như tiền tố nút. `%` ở cột 0 KHÔNG kết thúc gì (review adr-pa lượt 2): trên
-# dòng tiếp của plain scalar nó là chữ (PyYAML: `[x⏎%y` → `x %y`); directive thật bắt buộc có `---` sau nên dòng `%…`
-# đọc như nút thường (plain, không mở chuỗi) rồi `---` đặt lại trạng thái.
-_PA_YAML_DOC_RE = re.compile(r"\.\.\.(?=[ \t]|$)(?P<rest>)|---(?=[ \t]|$)")
-_PA_YAML_BODY = {'"': re.compile(r'(?:[^"\\]++|\\.)*+\\?(")?'), "'": re.compile(r"(?:[^']++|'')*+(')?")}
-
-
-def _pa_yaml_quoted(st: _PaScanState, line: str, pos: int, quote: str, spans: List[Tuple[int, int]]) -> int:
-    """Đọc thân chuỗi nháy `quote` từ `pos` (sau nháy mở, hoặc đầu dòng khi chuỗi còn mở từ dòng trước): nháy kép thì
-    ghi khoảng cần giải mã. Trả vị trí sau nháy đóng; chưa đóng → nhớ `quote` sang dòng sau."""
-    m = _pa_at(_PA_YAML_BODY[quote], line, pos)
-    if quote == '"':
-        spans.append((pos, m.end()))
-    st.quote = "" if m[1] else quote
-    return m.end()
-
-
-def _pa_yaml_plain(st: _PaScanState, line: str, pos: int, parent: int) -> int:
-    """Đọc plain scalar từ `pos` → vị trí sau nó; chạy tới hết dòng (không comment) → -1 và nhớ ngưỡng thụt lề của dòng
-    tiếp (`parent` trong ngữ cảnh khối, -1 trong ngoặc): `'`/`"` đầu dòng tiếp chỉ là chữ của scalar (review blk-pa)."""
-    end = _pa_at(_PA_YAML_PLAIN_RE[st.flow > 0], line, pos).end()
-    if line[end:].strip():
-        return end
-    st.plain = -1 if st.flow else parent
-    return -1
-
-
-def _pa_yaml_node(
-    st: _PaScanState, line: str, pos: int, parent: int, spans: List[Tuple[int, int]]
-) -> Tuple[int, int, int]:
-    """Một nút YAML từ `pos` → (vị trí sau nút — -1 khi hết việc trên dòng, cột đầu nút, ngưỡng thụt lề cho khối
-    `|`/`>`: cột `-` gần nhất trên dòng, không có thì `parent` — cột khoá)."""
-    m = _pa_at(_PA_YAML_NODE_RE, line, pos)
-    pre = _PA_YAML_VERBATIM_RE.sub("", m["pre"])
-    st.flow += pre.count("[") + pre.count("{")
-    parent = max([parent] + [d.start() for d in _PA_YAML_DASH_RE.finditer(line, pos, m.end("pre"))])
-    at = m.end()
-    if m["dq"] or m["sq"]:
-        return _pa_yaml_quoted(st, line, at, m["dq"] or m["sq"], spans), at - 1, parent
-    if m["close"]:
-        st.flow = max(st.flow - 1, 0)
-        return at, at - 1, parent
-    if m["block"]:
-        st.block = parent
-    if m["block"] or m["end"] is not None:
-        return -1, at, parent
-    return _pa_yaml_plain(st, line, at, parent), at, parent
-
-
-def _pa_yaml_after(
-    st: _PaScanState, line: str, pos: int, start: int, parent: int, spans: List[Tuple[int, int]]
-) -> Tuple[int, int, int]:
-    """Sau một nút (bắt đầu ở cột `start`): `:` → nút là khoá, đọc giá trị (khối của nó thụt sâu hơn cột khoá);
-    trong ngoặc `,` → đọc nút kế, `]`/`}` → đóng ngoặc; khác (comment, hết dòng, chữ thừa) → -1."""
-    m = _pa_at(_PA_YAML_AFTER_RE, line, pos)
-    if m.lastgroup is None or (not st.flow and m.lastgroup != "colon"):
-        return -1, start, parent
-    if m.lastgroup == "close":
-        st.flow -= 1
-        return m.end(), start, parent
-    return _pa_yaml_node(st, line, m.end(), start if m.lastgroup == "colon" else parent, spans)
-
-
-def _pa_yaml_doc_line(st: _PaScanState, line: str) -> bool:
-    """Dòng (ngoài chuỗi nháy còn mở) bắt đầu bằng dấu tài liệu `---`/`...` ở cột 0 → xoá plain scalar, khối, ngoặc
-    đang mở; True khi dòng không còn gì để đọc (`...`)."""
-    m = None if st.quote else _PA_YAML_DOC_RE.match(line)
-    if m is None:
-        return False
-    st.block = st.plain = None
-    st.flow = 0
-    return m["rest"] is not None
-
-
-def _pa_yaml_spans(st: _PaScanState, line: str) -> List[Tuple[int, int]]:
-    """Khoảng thân chuỗi nháy kép YAML trên một dòng (cập nhật `st`): dòng dấu tài liệu `---`/`...` ở cột 0 kết thúc
-    scalar/khối trước nó (`_pa_yaml_doc_line`); dòng trong khối `|`/`>` không có chuỗi; dòng tiếp của chuỗi còn mở
-    bắt đầu trong chuỗi; dòng tiếp của plain scalar nhiều dòng (dòng trống giữa giữ scalar mở) đọc tiếp scalar; còn
-    lại đọc nút → sau nút → … tới hết việc."""
-    spans: List[Tuple[int, int]] = []
-    if _pa_yaml_doc_line(st, line):
-        return spans
-    indent = len(line) - len(line.lstrip(" "))
-    text = line.strip()
-    if (st.block is not None and indent > st.block) or ((st.block, st.plain) != (None, None) and not text):
-        return spans
-    st.block, plain, st.plain = None, st.plain, None
-    if st.quote:
-        pos, start, parent = _pa_yaml_quoted(st, line, 0, st.quote, spans), 0, indent - 1
-    elif plain is not None and indent > plain and text[0] != "#":
-        pos, start, parent = _pa_yaml_plain(st, line, 0, plain), indent, plain
-    else:
-        pos, start, parent = _pa_yaml_node(st, line, 0, indent - 1, spans)
-    while pos >= 0 and not st.quote:
-        pos, start, parent = _pa_yaml_after(st, line, pos, start, parent, spans)
-    return spans
-
-
-# AUD-SEC-378: TOML — chuỗi cơ bản `"…"`/`"""…"""` (nhiều dòng) được giải mã; literal `'…'`/`'''…'''` và comment
-# `#` thì không, `"` bên trong chúng không mở chuỗi. Nháy đóng của chuỗi nhiều dòng kèm tối đa hai nháy thuộc nội dung.
-_PA_TOML_TOK_RE = re.compile(r"\"\"\"|'''|[\"'#]|[^\"'#]*+")
-_PA_TOML_BODY = {
-    '"""': re.compile(r'(?:[^"\\]++|\\.|"(?!""))*+\\?("{3,5}+)?'),
-    "'''": re.compile(r"(?:[^']++|'(?!''))*+('{3,5}+)?"),
-    '"': re.compile(r'(?:[^"\\]++|\\.)*+\\?(")?'),
-    "'": re.compile(r"[^']*+(')?"),
-}
-
-
-def _pa_toml_string(st: _PaScanState, line: str, pos: int, quote: str, spans: List[Tuple[int, int]]) -> int:
-    """Đọc thân chuỗi TOML mở bằng `quote` từ `pos`: chuỗi cơ bản thì ghi khoảng cần giải mã. Trả vị trí sau nháy
-    đóng; chuỗi nhiều dòng chưa đóng → nhớ `quote` sang dòng sau (chuỗi một dòng không đóng là hỏng, không mang)."""
-    m = _pa_at(_PA_TOML_BODY[quote], line, pos)
-    if quote[0] == '"':
-        spans.append((pos, m.end()))
-    st.quote = quote if len(quote) == 3 and m[1] is None else ""
-    return m.end()
-
-
-def _pa_toml_spans(st: _PaScanState, line: str) -> List[Tuple[int, int]]:
-    """Khoảng thân chuỗi cơ bản TOML trên một dòng (cập nhật `st`); dừng ở comment."""
-    spans: List[Tuple[int, int]] = []
-    pos = _pa_toml_string(st, line, 0, st.quote, spans) if st.quote else 0
-    while not st.quote and pos < len(line):
-        tok = _pa_at(_PA_TOML_TOK_RE, line, pos)[0]
-        if tok == "#":
-            break
-        pos += len(tok)
-        if tok[0] in "\"'":
-            pos = _pa_toml_string(st, line, pos, tok, spans)
-    return spans
-
-
-def _pa_splice(line: str, spans: List[Tuple[int, int]], table: Dict[str, str]) -> List[str]:
-    """`[line với từng khoảng trong spans đã giải mã escape theo table]`; dòng không có `\\` → `[]`."""
-    if "\\" not in line:
-        return []
-    out, last = [], 0
-    for a, b in spans:
-        out += [line[last:a], _PA_ESC_RE.sub(lambda m: _pa_esc_char(table, m), line[a:b])]
-        last = b
-    return ["".join(out) + line[last:]]
-
-
-def _pa_json_views() -> Callable[[str], List[str]]:
-    """Bộ giải mã theo dòng của `.json`: mỗi chuỗi nháy kép trên dòng giải mã bằng `json.loads`; dòng bắt đầu bên
-    trong chuỗi chưa đóng ở dòng trước thêm bản giải mã như thể có `"` mở ở đầu dòng (nợ review PR-PA)."""
-    inside = False
-
-    def views(line: str) -> List[str]:
-        nonlocal inside
-        cont = '"' + line if inside else line
-        inside = any(m[1] is None for m in _PA_JSON_STR_RE.finditer(cont))
-        if "\\" not in line:
-            return []
-        return [_PA_JSON_STR_RE.sub(_pa_json_literal, line), _PA_JSON_STR_RE.sub(_pa_json_literal, cont)]
-
-    return views
-
-
-def _pa_yaml_views() -> Callable[[str], List[str]]:
-    """Bộ giải mã theo dòng của `.yaml`/`.yml`: chỉ chuỗi nháy kép thật (`_pa_yaml_spans`), bảng escape YAML; BOM đầu
-    dòng (đầu luồng/tài liệu YAML) không thuộc nút (review blk-pa)."""
-    st = _PaScanState()
-
-    def views(line: str) -> List[str]:
-        bom = int(line[:1] == "\ufeff")
-        return _pa_splice(line, [(a + bom, b + bom) for a, b in _pa_yaml_spans(st, line[bom:])], _PA_YAML_ESC)
-
-    return views
-
-
-def _pa_toml_views() -> Callable[[str], List[str]]:
-    """Bộ giải mã theo dòng của `.toml`: chỉ chuỗi cơ bản (`_pa_toml_spans`), bảng escape TOML."""
-    st = _PaScanState()
-    return lambda line: _pa_splice(line, _pa_toml_spans(st, line), _PA_TOML_ESC)
-
-
-_PA_DECODERS: Dict[str, Callable[[], Callable[[str], List[str]]]] = {
-    ".json": _pa_json_views,
-    ".yaml": _pa_yaml_views,
-    ".yml": _pa_yaml_views,
-    ".toml": _pa_toml_views,
-}
-
-
-# Chỉ `\n` tách dòng (AUD-SEC-357); `\r` của CRLF không thuộc dòng (mẫu `$` của `--patterns` — nợ review PR-PA).
-_PA_NEWLINE_RE = re.compile(r"\r?\n")
-
-
-def _pa_views(text: str, decoder: Optional[Callable[[], Callable[[str], List[str]]]]) -> Iterator[List[str]]:
-    """Các dạng của từng dòng để chạy luật: dòng gốc, và với file có bộ giải mã (`_PA_DECODERS`: `.json`, `.yaml`/`.yml`/
-    `.toml`) mà dòng có escape thì thêm bản đã giải mã từng chuỗi trên dòng (`\\uXXXX`, `\\"` — review T-3634,
-    AUD-SEC-365: escape không lách được luật, số dòng giữ nguyên); bộ giải mã mang trạng thái chuỗi nhiều dòng (TOML
-    `\"\"\"`, YAML gãy dòng) và chỉ giải mã chuỗi thật của định dạng (AUD-SEC-378)."""
-    decode = decoder() if decoder else None
-    for line in _PA_NEWLINE_RE.split(text):
-        yield list(dict.fromkeys([line] + (decode(line) if decode else [])))
-
-
-# AUD-SEC-380: dòng chỉ gồm FF/VT và khoảng trắng (ngắt trang `^L` của văn bản giấy phép) không giấu được chữ nào.
-_PA_PAGE_BREAK_RE = re.compile(r"[\f\v \t]*+")
-
-
-def _pa_hidden(views: List[str]) -> bool:
-    """Dòng có ký tự ẩn: `PA_HIDDEN_RE` trên mọi dạng, hoặc `\\r` lẻ trên dòng gốc (chỉ `\\n` tách dòng — `\\r` lẻ đưa
-    con trỏ về đầu dòng khi hiển thị, che phần trước nó; AUD-SEC-379); dòng gốc chỉ là ngắt trang thì không
-    (AUD-SEC-380)."""
-    if _PA_PAGE_BREAK_RE.fullmatch(views[0]):
-        return False
-    return "\r" in views[0] or any(PA_HIDDEN_RE.search(v) for v in views)
-
-
-def _pa_line_findings(
-    rel: str, text: str, injection: Sequence[str], skip: Sequence[str] = ()
-) -> List[Dict[str, object]]:
-    """Vi phạm theo dòng (chỉ `\\n` tách dòng — AUD-SEC-357): ký tự ẩn (trên dòng gốc), injection, năm luật regex,
-    system prompt rò rỉ (chỉ dưới thư mục vendor/skill) — các luật regex chạy trên các dạng nhìn thấy của dòng
-    (`_pa_views`) cùng các dạng nhìn thấy của chúng (`_pa_visible`) — hợp các dạng chỉ thêm khớp; bỏ luật trong
-    `skip`."""
-    rules = [("injection", "mẫu injection", tuple("(?i)" + p for p in injection))] + list(PA_RULES)
-    rules += [("leak", "system prompt rò rỉ (CMP-LIC-024)", PA_LEAK)] if PA_LEAK_DIR_RE.search(rel) else []
-    rules = [r for r in rules if r[0] not in skip]
-    hidden = "hidden" not in skip
-    decode = next((d for ext, d in _PA_DECODERS.items() if rel.lower().endswith(ext)), None)
-    out: List[Dict[str, object]] = []
-    for n, views in enumerate(_pa_views(text, decode), 1):
-        hidden_hit = hidden and _pa_hidden(views)
-        hits = [("hidden", "ký tự ẩn (zero-width/bidi/tag)")] if hidden_hit else []
-        seen = list(dict.fromkeys(views + [s for v in views for s in _pa_visible(v)]))
-        hits += [(r, m) for r, m, pats in rules if any(re.search(p, v) for p in pats for v in seen)]
-        out += [{"path": rel, "line": n, "rule": r, "msg": m} for r, m in hits]
-    return out
-
-
-def _pa_scan_file(path: Path, injection: Sequence[str]) -> List[Dict[str, object]]:
-    """Vi phạm của một file: tên file system prompt dưới thư mục vendor/skill (đoạn nào của đường dẫn cũng được —
-    AUD-SEC-265), không UTF-8, rồi theo dòng (BOM ở byte 0 gỡ trước — AUD-SEC-266). Mọi luật
-    chạy trên văn bản gốc; riêng `danger` của `.claude/settings*.json` chạy trên bản đã che chuỗi trong
-    `permissions.deny` (cùng số dòng — AUD-SEC-273)."""
-    rel = path.as_posix()
-    out: List[Dict[str, object]] = []
-    if PA_LEAK_DIR_RE.search(rel) and re.search(r"system[_ -]?prompt", path.name, re.I):
-        out.append({"path": rel, "line": 0, "rule": "leak", "msg": "tên file system prompt (CMP-LIC-024)"})
-    try:
-        text = path.read_bytes().decode("utf-8").removeprefix("\ufeff")  # chỉ BOM ở byte 0 được miễn (AUD-SEC-266)
-    except UnicodeDecodeError:
-        return out + [{"path": rel, "line": 0, "rule": "hidden", "msg": "không phải UTF-8"}]
-    no_deny = _pa_without_deny(rel, text)
-    if no_deny is None:
-        return out + _pa_line_findings(rel, text, injection)
-    text_rules = _pa_line_findings(rel, text, injection, ("danger",))
-    return out + text_rules + _pa_line_findings(rel, no_deny, injection, PA_TEXT_RULES)
-
-
-PA_SETTINGS_RE = re.compile(r"(?:^|.*/)\.claude/settings(?:\.local)?\.json")
-
-
-def _pa_json_unique(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
-    """`object_pairs_hook`: khoá trùng → ValueError (json.loads giữ giá trị sau, giá trị bị đè thoát luật — AUD-SEC-276)."""
-    keys = [k for k, _ in pairs]
-    if len(set(keys)) != len(keys):
-        raise ValueError("khoá JSON trùng")
-    return dict(pairs)
-
-
-# Token của JSON hợp lệ: chuỗi, một ký tự cấu trúc, hoặc một đoạn khác (khoảng trắng, số, `true`/`false`/`null`).
-_PA_JSON_TOK_RE = re.compile(r'"(?:[^"\\]|\\.)*+"|[^"{}\[\]:,]++|.', re.S)
-
-
-def _pa_json_step(stack: List[List[Any]], tok: str) -> None:
-    """Cập nhật ngăn xếp khung `[loại "{"/"[", khoá hiện tại, đang chờ khoá]` của JSON hợp lệ theo một token."""
-    c = tok[0]
-    if c in "{[":
-        stack.append([c, None, c == "{"])
-    elif c in "}]":
-        stack.pop()
-    elif c == ",":
-        stack[-1][2] = stack[-1][0] == "{"
-    elif c == ":":
-        stack[-1][2] = False
-    elif c == '"' and stack[-1][2]:
-        stack[-1][1] = json.loads(tok)
-
-
-def _pa_mask_deny(text: str) -> str:
-    """`text` (JSON hợp lệ, object gốc có `permissions` là object) với mọi chuỗi nằm trong giá trị `permissions.deny`
-    thay bằng `""` — chuỗi JSON không chứa xuống dòng nên số dòng giữ nguyên (AUD-SEC-273)."""
-    stack: List[List[Any]] = []
-    out: List[str] = []
-    for m in _PA_JSON_TOK_RE.finditer(text):
-        inside = len(stack) > 2 and stack[0][1] == "permissions" and stack[1][1] == "deny"
-        out.append('""' if inside and m[0][0] == '"' else m[0])
-        _pa_json_step(stack, m[0])
-    return "".join(out)
-
-
-def _pa_without_deny(rel: str, text: str) -> Optional[str]:
-    """Văn bản `.claude/settings*.json` harness đã che chuỗi trong `permissions.deny` (`_pa_mask_deny`, giữ số dòng —
-    AUD-SEC-273) để chạy luật `danger`: `deny` là danh sách lệnh bị CẤM khung chép vào mọi dự án đích — chỉ miễn luật
-    `danger` cho các mục đó (review #387, AUD-SEC-272); luật khác quét văn bản gốc (AUD-SEC-276). Áp cho MỌI
-    `.claude/settings*.json` ở mọi độ sâu (cả `vendor/x/.claude/` — `deny` ở đó cũng là danh sách cấm, AUD-SEC-277);
-    `settings.json` ngoài `.claude/` (`vendor/pack/settings.json`), JSON hỏng, khoá trùng, không có `deny` dạng mảng →
-    None (quét nguyên văn mọi luật)."""
-    if not PA_SETTINGS_RE.fullmatch(rel):
-        return None
-    try:
-        data = json.loads(text, object_pairs_hook=_pa_json_unique)
-    except ValueError:
-        return None
-    perms = data.get("permissions") if isinstance(data, dict) else None
-    deny = perms.get("deny") if isinstance(perms, dict) else None
-    if not isinstance(deny, list) or not isinstance(perms, dict):
-        return None
-    return _pa_mask_deny(text)
-
-
-PA_EXEMPT_KEYS = ("path", "rule", "reason", "expires")
-
-
-def _pa_exemption(item: object) -> Optional[Dict[str, str]]:
-    """Miễn trừ hợp lệ hoặc None: chỉ có khoá trong `PA_EXEMPT_KEYS` (khoá gõ nhầm `"Rule"` không được nới thành miễn
-    mọi luật — AUD-SEC-364), path/rule/reason là chuỗi khác khoảng trắng (thiếu `rule` không còn nghĩa là mọi luật —
-    miễn mọi luật phải ghi `"*"`, AUD-SEC-267), expires là ngày có thật dạng YYYY-MM-DD chữ số ASCII (AUD-SEC-259:
-    `null`/`false`/`" "`, `２０２６-…`, `2026-13-45` không qua)."""
-    if not isinstance(item, dict) or set(item) - set(PA_EXEMPT_KEYS):
-        return None
-    if not all(isinstance(item.get(k, ""), str) for k in PA_EXEMPT_KEYS):
-        return None
-    e: Dict[str, str] = {k: item[k] for k in PA_EXEMPT_KEYS if k in item}
-    exp = e.get("expires", "")
-    if not all(e.get(k, "").strip() for k in ("path", "rule", "reason")):
-        return None
-    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", exp):
-        return None
-    try:
-        _dt.date.fromisoformat(exp)
-    except ValueError:
-        return None
-    return e
-
-
-def _pa_exemptions(path: Optional[str], today: str) -> Tuple[List[Dict[str, str]], List[str]]:
-    """(miễn trừ hiệu lực, lỗi) từ file JSON `[{"path": glob, "rule": id|"*", "reason", "expires": "YYYY-MM-DD"}]`:
-    miễn trừ không hợp lệ (`_pa_exemption`) hoặc quá hạn → lỗi, miễn trừ đó không có hiệu lực. `path` khớp theo đoạn
-    đường dẫn (`_pa_glob`)."""
-    if not path:
-        return [], []
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(raw, list):
-        return [], ["file miễn trừ phải là mảng JSON"]
-    ok: List[Dict[str, str]] = []
-    errors: List[str] = []
-    for i, item in enumerate(raw):
-        e = _pa_exemption(item)
-        if e is None:
-            errors.append(
-                f'miễn trừ #{i}: chỉ nhận khoá {"/".join(PA_EXEMPT_KEYS)}; cần path, rule (id hoặc "*"), reason'
-                " (chuỗi), expires YYYY-MM-DD là ngày có thật"
-            )
-        elif e["expires"] < today:
-            errors.append(f"miễn trừ #{i} ({e['path']}) hết hạn {e['expires']}")
-        else:
-            ok.append(e)
-    return ok, errors
-
-
-def _pa_glob(path: str, pattern: str) -> bool:
-    """`path` khớp glob miễn trừ theo từng đoạn `/`: `*`, `?`, `[…]` không vượt `/` (`vendor/*` không phủ `vendor/a/b.md`),
-    đoạn `**` khớp 0+ đoạn (AUD-SEC-267 — `fnmatch` cho `*` vượt `/`)."""
-    parts = path.split("/")
-    at = {0}  # các vị trí đoạn của `path` mà phần mẫu đã xét có thể kết thúc
-    for seg in pattern.split("/"):
-        if seg == "**":
-            at = set(range(min(at), len(parts) + 1)) if at else at
-        else:
-            at = {i + 1 for i in at if i < len(parts) and fnmatch.fnmatchcase(parts[i], seg)}
-    return len(parts) in at
-
-
-def _pa_target_problem(paths: Sequence[str]) -> Optional[str]:
-    """Đích khai tường minh mà không có, hoặc không có file tài sản prompt nào dưới chúng → lỗi cách dùng (exit 2, không
-    "✓" — AUD-SEC-264); không khai đích (mặc định `PA_DIRS`) → None (fail-open: dự án chưa có thư mục nào). Đích vắng
-    thuộc `PA_DIRS` (liệt kê lại danh sách mặc định kèm đích riêng — `ai-security.md`) được bỏ qua (AUD-SEC-390)."""
-    missing = [p for p in paths if not Path(p).exists() and Path(p).as_posix() not in PA_DIRS]
-    if missing:
-        return f"không có đích: {', '.join(missing)}"
-    if paths and not _pa_files(paths):
-        return f"không có file tài sản prompt nào ({'/'.join(sorted(PA_EXTS))}) dưới: {', '.join(paths)}"
-    return None
-
-
-def prompt_assets_scan(
-    targets: Sequence[str], exempt: Optional[str] = None, patterns: Optional[str] = None, today: str = ""
-) -> Tuple[List[Dict[str, object]], List[str]]:
-    """(vi phạm chưa miễn trừ, lỗi file miễn trừ) của tài sản prompt dưới `targets`."""
-    injection: Sequence[str] = PA_INJECTION
-    if patterns:
-        injection = [ln.strip() for ln in Path(patterns).read_text(encoding="utf-8").splitlines() if ln.strip()]
-        if not injection:  # file rỗng tắt luật injection mà cổng vẫn xanh (AUD-CODE-034)
-            raise ValueError(f"--patterns {patterns}: không có mẫu nào — luật injection sẽ tắt")
-    rules, errors = _pa_exemptions(exempt, today or _dt.date.today().isoformat())
-    found = [f for p in _pa_files(targets) for f in _pa_scan_file(p, injection)]
-    keep = [
-        f
-        for f in found
-        if not any(_pa_glob(str(f["path"]), e["path"]) and e["rule"] in ("*", f["rule"]) for e in rules)
-    ]
-    return keep, errors
-
-
-def cmd_prompt_assets_scan(args: argparse.Namespace) -> int:
-    problem = _pa_target_problem(args.paths or [])
-    if problem:
-        print(f"✗ prompt-assets-scan: {problem}", file=sys.stderr)
-        return 2
-    try:
-        found, errors = prompt_assets_scan(args.paths or PA_DIRS, args.exempt, args.patterns, args.today)
-    except (ValueError, re.error) as exc:  # mẫu/miễn trừ hỏng: lỗi cấu hình, không phải "có vi phạm" (AUD-SEC-264)
-        print(f"✗ prompt-assets-scan: {exc}", file=sys.stderr)
-        return 2
-    if args.json:
-        print(json.dumps({"findings": found, "errors": errors}, ensure_ascii=False, indent=2))
-        return 1 if found or errors else 0
-    for f in found:
-        print(f"✗ {f['path']}:{f['line']}: [{f['rule']}] {f['msg']}")
-    for e in errors:
-        print(f"✗ {e}")
-    if not found and not errors:
-        print("✓ Tài sản prompt: không vi phạm (SEC-AI-018/028, CMP-LIC-024).")
-    return 1 if found or errors else 0
 
 
 def cmd_static_check(args: argparse.Namespace) -> int:
     """`xt.py static-check <loại> [ĐƯỜNG…] [--opt k=v] [--json]` (ADR-0099): `xt_checks` import lười như `xt_app`."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     try:
         import xt_checks  # gói tuỳ chọn: khung tối giản/bản cũ không có
     except ImportError:
@@ -12029,12 +10237,12 @@ def cmd_ci_check(args: argparse.Namespace) -> int:
 CHECKS_ITEMS = ("validate", "progress-check", "changelog-check", "ci-check", "license-check")
 
 
-def _checks_run(name: str, framework: Path) -> Tuple[int, str]:
+def _checks_run(name: str, framework: Path, parser: argparse.ArgumentParser) -> Tuple[int, str]:
     """(mã thoát, stdout) của lệnh con `name` không đối số riêng. Đi qua `main` nên cùng parser, cùng mặc định, cùng xử
     lý lỗi (file thiếu → `✗ …` ở stderr, mã 2) như gọi một mình — không sao chép mặc định đối số của năm lệnh."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rc = main(["--framework", str(framework), name])
+        rc = main(["--framework", str(framework), name], parser)
     return rc, buf.getvalue()
 
 
@@ -12042,8 +10250,9 @@ def cmd_checks(args: argparse.Namespace) -> int:
     """Chạy lần lượt `CHECKS_ITEMS`, gom lỗi (mục đỏ không chặn mục sau). Mục xanh: một dòng `✓ tên: exit 0`; mục đỏ: stdout
     của chính lệnh đó (thụt 2 ô) rồi `✗ tên: exit N`. Dòng cuối tổng kết; exit 1 khi bất kỳ mục nào ≠ 0."""
     red: List[str] = []
+    parser = build_parser()  # một lần cho mọi mục (AUD-PERF-033)
     for name in CHECKS_ITEMS:
-        rc, text = _checks_run(name, args.framework)
+        rc, text = _checks_run(name, args.framework, parser)
         if rc:
             red.append(f"{name} (exit {rc})")
             print("".join(f"  {line}\n" if line else "\n" for line in text.splitlines()), end="")
@@ -12054,520 +10263,27 @@ def cmd_checks(args: argparse.Namespace) -> int:
     return 1 if red else 0
 
 
-# --------------------------------------------------------------------------- contrast (UX-DS-003, UX-DS-020)
+# --------------------------------------------------------------------------- contrast (scripts/xt_contrast.py)
 
-CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
-CSS_DECL_RE = re.compile(r"(--[\w-]+)\s*:\s*([^;{}]+)")
-# Một selector gốc: không có tổ hợp con cháu (`.dark .card` là khối của component), chỉ `:root`/`html`/`body`/`*`/`:host`
-# và/hoặc lớp/thuộc tính chọn theme (`.dark`, `.light`, `.theme-x`, `[data-theme=…]`); `:not(…)` bị bỏ khi phân loại.
-CSS_ROOT_PART_RE = re.compile(r"(?:(?::root|html|body|\*|:host))?(?:\.[\w-]+|\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*")
-CSS_ROOT_HEAD_RE = re.compile(r"(?::root|html|body|\*|:host)")
-CSS_THEME_HINT_RE = re.compile(r"\.(?:dark|light)(?![\w-])|\.theme-[\w-]+|\[data-(?:theme|mode|color-scheme)")
-CSS_DARK_RE = re.compile(
-    r"\.(?:dark|theme-dark)(?![\w-])|\[data-(?:theme|mode|color-scheme)\s*[~|^$*]?=\s*[\"']?dark", re.I
-)
-CSS_SKIP_CTX_RE = re.compile(r"prefers-contrast|forced-colors|print|prefers-reduced")
-# Token chữ đi kèm token nền `--X`: `--X-foreground`, `--X-fg`, `--on-X`, `--text-on-X` (shadcn, Material, Radix…).
-ON_TOKEN_PATTERNS = (r"--(.+)-foreground", r"--(.+)-fg", r"--on-(.+)", r"--text-on-(.+)")
-BARE_HSL_RE = re.compile(r"[\d.]+(?:deg)?\s+[\d.]+%\s+[\d.]+%")
-CONTRAST_TEXT_MIN = 4.5
-CONTRAST_UI_MIN = 3.0
+# Hai hằng parser và test đọc trên `xt`; `test_ui_gates` giữ khớp với mô-đun.
 CONTRAST_REQUIRE_ON = "primary,destructive"
-RGB = Tuple[float, float, float, float]  # r, g, b, alpha — đều 0..1
-
-
-CSS_NEST_MAX = 32  # độ sâu lồng tối đa được đọc (CSS thật < 5); sâu hơn bỏ qua, không đệ quy tới tràn ngăn xếp
-CSS_SELECTOR_MAX = 4096  # selector ghép dài hơn bỏ qua (`a,b{` lồng nhiều tầng nhân đôi độ dài)
-
-
-def _css_blocks(text: str, ctx: str = "", parent: str = "", depth: int = 0) -> List[Tuple[str, str, str]]:
-    """(ngữ cảnh at-rule, selector, khai báo) của mọi khối quy tắc; vào trong `@media`/`@layer`/`@supports`; thân `@theme` /
-    `@theme inline` của Tailwind v4 là khai báo token gốc (selector `:root`). CSS lồng (`:root { &.dark {…} }`,
-    `.dark { .card {…} }`): khối con mang selector đã ghép với cha, khai báo của nó không lẫn vào khối cha."""
-    out: List[Tuple[str, str, str]] = []
-    if depth > CSS_NEST_MAX:
-        return out
-    for prelude, body in _css_rules(text):
-        if prelude.split(" ")[0] == "@theme" and not parent:
-            out.append((ctx, ":root", body))
-        elif prelude.startswith("@"):
-            inner = f"{ctx} {prelude}".strip()
-            if parent and _css_flat(body).strip():  # khai báo trần trong `@media` lồng thuộc selector cha
-                out.append((inner, parent, _css_flat(body)))
-            out += _css_blocks(body, inner, parent, depth + 1)
-        else:
-            sel = _css_nest(prelude, parent)
-            if len(sel) > CSS_SELECTOR_MAX:
-                continue
-            out.append((ctx, sel, _css_flat(body)))
-            out += _css_blocks(body, ctx, sel, depth + 1) if "{" in body else []
-    return out
-
-
-def _css_rules(text: str) -> List[Tuple[str, str]]:
-    """(prelude, thân) của các khối cấp ngoài cùng trong `text`."""
-    out: List[Tuple[str, str]] = []
-    pos = 0
-    while (i := text.find("{", pos)) >= 0:
-        depth, j = 1, i + 1
-        while j < len(text) and depth:
-            depth += {"{": 1, "}": -1}.get(text[j], 0)
-            j += 1
-        out.append((text[pos:i].rsplit(";", 1)[-1].rsplit("}", 1)[-1].strip(), text[i + 1 : j - 1]))
-        pos = j
-    return out
-
-
-def _css_flat(body: str) -> str:
-    """Thân khối bỏ các khối lồng (và selector của chúng): chỉ khai báo của chính khối."""
-    out: List[str] = []
-    pos = 0
-    while (i := body.find("{", pos)) >= 0:
-        seg = body[pos:i]
-        out.append(seg[: max(seg.rfind(";"), seg.rfind("}")) + 1])
-        depth, j = 1, i + 1
-        while j < len(body) and depth:
-            depth += {"{": 1, "}": -1}.get(body[j], 0)
-            j += 1
-        pos = j
-    return "".join(out) + body[pos:]
-
-
-def _css_nest(selector: str, parent: str) -> str:
-    """Selector lồng ghép với cha: `&` thay bằng cha, không có `&` thì là con cháu (`cha con`)."""
-    if not parent:
-        return selector
-    parts = _css_split(selector)
-    return ", ".join(c.replace("&", p) if "&" in c else f"{p} {c}" for p in _css_split(parent) for c in parts)
-
-
-def _css_split(selector: str) -> List[str]:
-    """Selector tách theo dấu phẩy cấp ngoài (không tách trong `:is(.a, .b)`, `[x='a,b']`)."""
-    out: List[str] = []
-    cur: List[str] = []
-    depth, quote = 0, ""
-    for ch in selector:
-        if quote:
-            quote = "" if ch == quote else quote
-        elif ch in "'\"":
-            quote = ch
-        elif ch in "([":
-            depth += 1
-        elif ch in ")]":
-            depth -= 1
-        elif ch == "," and depth == 0:
-            out.append("".join(cur).strip())
-            cur = []
-            continue
-        cur.append(ch)
-    return [*out, "".join(cur).strip()]
-
-
-def _theme_kind(selector: str) -> str:
-    """`dark` / `light` nếu selector là khối gốc của theme đó, rỗng nếu là khối của component (`.btn`, `.dark .card`)."""
-    kinds: Set[str] = set()
-    for part in (p.strip() for p in selector.split(",")):
-        plain = re.sub(r":not\([^)]*\)", "", part)
-        if not plain or re.search(r"[\s>+~]", part) or not CSS_ROOT_PART_RE.fullmatch(plain):
-            continue
-        if CSS_ROOT_HEAD_RE.match(plain) or CSS_THEME_HINT_RE.search(plain):
-            kinds.add("dark" if CSS_DARK_RE.search(plain) else "light")
-    return "dark" if "dark" in kinds else ("light" if kinds else "")
-
-
-def css_themes(text: str) -> Dict[str, Dict[str, str]]:
-    """Token màu theo theme: `light` = mọi khối gốc (`:root`, `html`, `[data-theme=light]`, `@theme`…) gộp theo thứ tự;
-    `dark` = light phủ các khối tối (`.dark`, `[data-theme=dark]`, `@media (prefers-color-scheme: dark)`) — chỉ khi có
-    khối tối."""
-    light: Dict[str, str] = {}
-    dark: Dict[str, str] = {}
-    for ctx, sel, body in _css_blocks(CSS_COMMENT_RE.sub("", text)):
-        kind = _theme_kind(sel)
-        if CSS_SKIP_CTX_RE.search(ctx) or not kind:
-            continue
-        target = dark if kind == "dark" or re.search(r"prefers-color-scheme:\s*dark", ctx) else light
-        for name, value in CSS_DECL_RE.findall(body):
-            target[name] = value.replace("!important", "").strip()
-    return {"light": light, **({"dark": {**light, **dark}} if dark else {})}
-
-
-def _css_vars(value: str, env: Dict[str, str], depth: int = 0) -> str:
-    """Thay `var(--x[, dự phòng])` bằng giá trị trong `env` (đệ quy, tối đa 8 tầng); không thấy → dự phòng hoặc giữ nguyên."""
-    pat = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*((?:[^()]|\([^()]*\))*))?\)")
-
-    def sub(m: "re.Match[str]") -> str:
-        got = env.get(m.group(1), m.group(2))
-        return _css_vars(got, env, depth + 1) if got is not None and depth < 8 else m.group(0)
-
-    return pat.sub(sub, value)
-
-
-def _oklch_to_rgb(lightness: float, chroma: float, hue: float) -> Tuple[float, float, float]:
-    a = chroma * math.cos(math.radians(hue))
-    b = chroma * math.sin(math.radians(hue))
-    l_ = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
-    m_ = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
-    s_ = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
-    lin = (
-        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
-    )
-    enc = [
-        12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in (max(0.0, min(1.0, x)) for x in lin)
-    ]
-    return enc[0], enc[1], enc[2]
-
-
-def _hsl_to_rgb(h: float, s: float, light: float) -> Tuple[float, float, float]:
-    def ch(n: float) -> float:
-        k = (n + h / 30) % 12
-        return light - s * min(light, 1 - light) * max(-1.0, min(k - 3, 9 - k, 1.0))
-
-    return ch(0), ch(8), ch(4)
-
-
-def _css_num(tok: str, scale: float = 1.0) -> float:
-    """Số CSS: `50%` → 0.5·scale, `0.5` → 0.5 (scale chỉ áp cho phần trăm)."""
-    return float(tok[:-1]) / 100 * scale if tok.endswith("%") else float(tok.removesuffix("deg"))
-
-
-def _color_args(value: str) -> Tuple[str, List[str]]:
-    m = re.fullmatch(r"([a-z]+)\(([^()]*)\)", value.strip().lower())
-    if not m:
-        return "", []
-    return m.group(1), [t for t in re.split(r"[\s,/]+", m.group(2).strip()) if t]
-
-
-def _hex_color(value: str) -> Optional[RGB]:
-    h = value.lstrip("#")
-    if not re.fullmatch(r"[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}", h):
-        return None
-    if len(h) <= 4:
-        h = "".join(c * 2 for c in h)
-    v = [int(h[i : i + 2], 16) / 255 for i in range(0, len(h), 2)]
-    return v[0], v[1], v[2], v[3] if len(v) == 4 else 1.0
-
-
-def _func_color(value: str) -> Optional[RGB]:
-    fn, a = _color_args(value)
-    try:
-        # alpha `none` (CSS Color 4) vẽ như 0 — trước đây sập lệnh vì nằm ngoài try (AUD-XFEAT-008)
-        alpha = (0.0 if a[3] == "none" else _css_num(a[3])) if len(a) > 3 else 1.0
-        if fn in ("rgb", "rgba") and len(a) >= 3:
-            r, g, b = (_css_num(t, 1.0) if t.endswith("%") else float(t) / 255 for t in a[:3])
-            return r, g, b, alpha
-        if fn in ("hsl", "hsla") and len(a) >= 3:
-            return (*_hsl_to_rgb(_css_num(a[0]), _css_num(a[1]), _css_num(a[2])), alpha)[:3] + (alpha,)
-        if fn == "oklch" and len(a) >= 3:
-            return (*_oklch_to_rgb(_css_num(a[0]), _css_num(a[1], 0.4), _css_num(a[2])), alpha)[:3] + (alpha,)
-    except ValueError:
-        return None
-    return None
-
-
-def parse_css_color(value: str, env: Dict[str, str]) -> Optional[RGB]:
-    """Màu CSS → (r, g, b, alpha) 0..1: `#hex`, `rgb()`, `hsl()` (kể cả bộ ba trần `0 0% 100%` của shadcn), `oklch()`,
-    `white`/`black`/`transparent`, `var()` đã thay. Dạng khác (`color-mix`, `lab`, `color()`) → None (bỏ qua)."""
-    v = _css_vars(value, env).strip()
-    if v.startswith("#"):
-        return _hex_color(v)
-    if BARE_HSL_RE.fullmatch(v):
-        return _func_color(f"hsl({v})")
-    named = {"white": (1.0, 1.0, 1.0, 1.0), "black": (0.0, 0.0, 0.0, 1.0), "transparent": (0.0, 0.0, 0.0, 0.0)}
-    return named.get(v.lower()) or _func_color(v)
-
-
-def relative_luminance(c: RGB) -> float:
-    def lin(x: float) -> float:
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-
-
-def contrast_ratio(fg: RGB, bg: RGB) -> float:
-    """Tỷ lệ tương phản WCAG 2.x; chữ trong suốt một phần được trộn lên nền (nền phải đặc)."""
-    a = fg[3]
-    mixed = (fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1.0)
-    hi, lo = sorted((relative_luminance(mixed), relative_luminance(bg)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def _on_base(name: str) -> Optional[str]:
-    """`--primary-foreground` → `--primary`; không phải tên token chữ đi kèm → None."""
-    for pat in ON_TOKEN_PATTERNS:
-        m = re.fullmatch(pat, name)
-        if m:
-            return f"--{m.group(1)}"
-    return None
-
-
-def read_contrast_pairs(text: str) -> List[Tuple[str, str, float]]:
-    """File cặp tường minh: mỗi dòng `FG on BG [min N]` (`#` mở comment); tên có hoặc không có `--`."""
-    out: List[Tuple[str, str, float]] = []
-    for raw in text.splitlines():
-        m = re.fullmatch(r"\s*(\S+)\s+on\s+(\S+)(?:\s+min\s+([\d.]+))?\s*", raw.split("#", 1)[0])
-        if m:
-            fg, bg = (n if n.startswith("--") else f"--{n}" for n in (m.group(1), m.group(2)))
-            out.append((fg, bg, float(m.group(3) or CONTRAST_TEXT_MIN)))
-    return out
-
-
-def auto_contrast_pairs(env: Dict[str, str]) -> List[Tuple[str, str, float]]:
-    """Cặp suy ra từ tên: `--X-foreground|--X-fg|--on-X|--text-on-X` trên `--X`; `--foreground` trên `--background`;
-    `--ring` (viền focus) trên `--background` ≥ 3:1."""
-    pairs = [(n, b, CONTRAST_TEXT_MIN) for n in sorted(env) for b in [_on_base(n)] if b and b in env]
-    for pre in ("--", "--color-"):  # shadcn (`--foreground`) và Tailwind v4 `@theme` (`--color-foreground`)
-        if f"{pre}foreground" in env and f"{pre}background" in env:
-            pairs.append((f"{pre}foreground", f"{pre}background", CONTRAST_TEXT_MIN))
-    if "--ring" in env and "--background" in env:
-        pairs.append(("--ring", "--background", CONTRAST_UI_MIN))
-    return pairs
-
-
-def missing_on_tokens(env: Dict[str, str], require: List[str], pairs: List[Tuple[str, str, float]]) -> List[str]:
-    """Token nền hành động (`--primary`, `--destructive`…) không có token chữ đi kèm và không có cặp tường minh nào
-    lấy nó làm nền — agent sẽ tự đặt chữ trắng (UX-DS-020)."""
-    covered = {b for n in env for b in [_on_base(n)] if b} | {p[1] for p in pairs}
-    return [f"--{r}" for r in require if f"--{r}" in env and f"--{r}" not in covered]
-
-
-def _contrast_theme(theme: str, env: Dict[str, str], pairs: List[Tuple[str, str, float]]) -> List[Dict[str, object]]:
-    rows: List[Dict[str, object]] = []
-    for fg, bg, floor in pairs:
-        if fg not in env or bg not in env:
-            continue
-        cf, cb = parse_css_color(env[fg], env), parse_css_color(env[bg], env)
-        row: Dict[str, object] = {"theme": theme, "fg": fg, "bg": bg, "min": floor}
-        if cf is None or cb is None or cb[3] < 1.0:
-            rows.append({**row, "status": "skip", "why": "màu không đọc được hoặc nền trong suốt"})
-            continue
-        ratio = contrast_ratio(cf, cb)
-        rows.append({**row, "status": "ok" if ratio >= floor else "fail", "ratio": math.floor(ratio * 100) / 100})
-    return rows
-
-
-def contrast_check(
-    css: str, pairs_text: str = "", require_on: str = CONTRAST_REQUIRE_ON
-) -> Tuple[List[Dict[str, object]], List[str]]:
-    """(kết quả từng cặp theo theme, token nền hành động thiếu token chữ). Cặp tường minh được cộng vào cặp tự suy."""
-    explicit = read_contrast_pairs(pairs_text)
-    themes = css_themes(css)
-    rows: List[Dict[str, object]] = []
-    for theme, env in themes.items():
-        auto = auto_contrast_pairs(env)
-        pairs = auto + [p for p in explicit if p[:2] not in [a[:2] for a in auto]]
-        rows += _contrast_theme(theme, env, pairs)
-    last = list(themes.values())[-1]
-    wanted = [r.strip() for r in require_on.split(",") if r.strip()]
-    return rows, missing_on_tokens(last, wanted, explicit)
-
-
-def cmd_contrast(args: argparse.Namespace) -> int:
-    css = "\n".join(Path(f).read_text(encoding="utf-8", errors="replace") for f in args.files)
-    pairs_text = Path(args.pairs).read_text(encoding="utf-8", errors="replace") if args.pairs else ""
-    rows, missing = contrast_check(css, pairs_text, args.require_on)
-    judged = [r for r in rows if r["status"] != "skip"]
-    bad = [r for r in rows if r["status"] == "fail"]
-    skipped = [] if args.allow_skip else [r for r in rows if r["status"] == "skip"]
-    if args.json:
-        n_skip = sum(r["status"] == "skip" for r in rows)  # cả khi `--allow-skip` (review #162)
-        print(json.dumps({"pairs": rows, "missing_on": missing, "skipped": n_skip}, ensure_ascii=False, indent=2))
-    else:
-        for r in rows:
-            mark = {"ok": "✓", "fail": "✗", "skip": "–"}[str(r["status"])]
-            tail = f"{r['ratio']}:1 (cần ≥ {r['min']})" if "ratio" in r else str(r["why"])
-            print(f"{mark} [{r['theme']}] {r['fg']} trên {r['bg']}  {tail}")
-        for m in missing:
-            print(f"✗ {m}: không có token chữ đi kèm (--on-…/…-foreground) — agent sẽ tự đặt chữ trắng/đen (UX-DS-020)")
-    if not judged:
-        print(
-            "✗ Không có cặp nào để kiểm: khai cặp tường minh bằng --pairs hoặc đặt tên theo --X/--X-foreground.",
-            file=sys.stderr,
-        )
-        return 1
-    if not args.json:
-        print(f"{len(judged)} cặp đã kiểm, {len(bad)} đỏ, {len(missing)} thiếu token chữ.")
-    if skipped:  # cặp không phán được không phải cặp đạt (UX-DS-003 "mọi cặp", AUD-XFEAT-006)
-        print(
-            f"✗ {len(skipped)} cặp không đọc được màu (color-mix/lab/color()/nền trong suốt): khai màu đọc được, "
-            "hoặc --allow-skip và ghi lý do ở PR",
-            file=sys.stderr,
-        )
-    return 1 if bad or missing or skipped else 0
-
-
-# --------------------------------------------------------------------------- vendor-check (CMP-LIC-022)
-
-VENDOR_DIRS = ("vendor", "third_party", "third-party", "external")
-# Khớp NGUYÊN tên file: `LICENSE`, `LICENSE-MIT`, `license-apache.txt`, `COPYING.LESSER`, `THIRD-PARTY-NOTICES`,
-# `LICENSES.chromium.html`, `SOURCE.md`… (từ khoá đứng riêng giữa các dấu `-_.`). Đuôi file là danh sách CHO PHÉP
-# (tài liệu, hoặc đoạn viết hoa/số như `.LESSER`, `-2.0`), không phải danh sách đuôi mã bị cấm: `data_source.c`,
-# `license_header.h`, `notice.less`, `license.svg`, `source.map`, `SourceSelect.tsx`, `LICENSE.d.ts` không phải file ghi
-# nguồn (AUD-XFEAT-007, review #162 ×2).
-VENDOR_NOTICE_RE = re.compile(
-    r"(?:[a-z0-9]+[-_.])*(?:licen[cs]es?|copying|notices?|sources?|origins?)(?:[-_.][a-z0-9]+)*"
-    r"|readme\.vendor(?:\.(?:md|txt))?",
-    re.I,
+CSS_NEST_MAX = 32
+_css_blocks, _css_flat, _css_nest, _css_vars, _on_base, css_themes, parse_css_color, contrast_ratio = (
+    _blueprint_part(name, with_core=False, module="xt_contrast")
+    for name in "_css_blocks _css_flat _css_nest _css_vars _on_base css_themes parse_css_color contrast_ratio".split()
 )
-VENDOR_DOC_EXT_RE = re.compile(r"md|markdown|txt|rst|adoc|html?", re.I)
-
-
-def vendor_notice_name(name: str) -> bool:
-    if not VENDOR_NOTICE_RE.fullmatch(name):
-        return False
-    _stem, dot, ext = name.rpartition(".")
-    return not dot or bool(VENDOR_DOC_EXT_RE.fullmatch(ext)) or ext.isupper() or ext.isdigit()
-
-
-VENDOR_RISKY_RE = re.compile(
-    r"Commons Clause|Non-?Commercial|\bCC[- ]BY(?:[- ]SA)?[- ]NC\b|Fair Use License|Tailwind (?:Plus|UI) License"
-    r"|\bBUSL\b|\bSSPL\b|Elastic License",
-    re.I,
+read_contrast_pairs, auto_contrast_pairs, missing_on_tokens, contrast_check, cmd_contrast = (
+    _blueprint_part(name, with_core=False, module="xt_contrast")
+    for name in ("read_contrast_pairs", "auto_contrast_pairs", "missing_on_tokens", "contrast_check", "cmd_contrast")
 )
-VENDOR_SOURCE_RE = re.compile(
-    r"(SOURCE|ORIGIN)S?(\.\w+)?", re.I
-)  # file ghi nguồn tự viết: phải có `License:` và URL nguồn
-SKILLS_DIR = ".claude/skills"  # skill chép từ kho khác (UX-DS-022); skill của khung (manifest) và `--own` được bỏ qua
-HARNESS_MANIFEST = ".xtemplates/harness.sha256.json"
-NPM_ALIAS_RE = re.compile(r"npm:((?:@[^/@]+/)?[^@]+)")
+
+# --- vendor-check (scripts/xt_vendor.py)
 VENDOR_WATCHLIST = DEFAULT_FRAMEWORK / "16-compliance-privacy" / "ui-vendor-watchlist.json"
-VENDOR_READ_BYTES = 16384
-NPM_DEP_KEYS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
-
-
-def _vendor_notices(d: Path) -> List[Path]:
-    try:
-        return sorted(p for p in d.iterdir() if p.is_file() and vendor_notice_name(p.name))
-    except OSError:  # symlink treo, không đủ quyền: không có file ghi nguồn đọc được
-        return []
-
-
-def _read_head(p: Path) -> str:
-    with p.open("rb") as fh:
-        return fh.read(VENDOR_READ_BYTES).decode("utf-8", "replace")
-
-
-def _harness_skills(base: Path) -> Set[str]:
-    """Tên skill do khung cài (`.claude/skills/<tên>/…` trong manifest của `install.py`) — không phải mã vendor."""
-    try:
-        files = json.loads((base / HARNESS_MANIFEST).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set()
-    prefix = f"{SKILLS_DIR}/"
-    return {k[len(prefix) :].split("/")[0] for k in files if isinstance(files, dict) and k.startswith(prefix)}
-
-
-def vendor_dir_problems(base: Path, name: str, own: Set[str]) -> List[str]:
-    """Mỗi mục trong thư mục vendor phải có LICENSE/NOTICE/SOURCE (hoặc có file ở chính thư mục vendor cho file lẻ) và
-    văn bản license không mang điều khoản hạn chế (Commons Clause, phi thương mại, Fair Use, BUSL, SSPL…). `own`: mục tự
-    viết, không phải vendor (bỏ qua)."""
-    root = base / name
-    if not root.is_dir():
-        return []
-    shared = _vendor_notices(root)
-    out: List[str] = []
-    for child in sorted(root.iterdir()):
-        if child in shared or child.name in own or child.name.startswith("."):  # `.gitkeep`/`.DS_Store` (AUD-XFEAT-009)
-            continue
-        notices = _vendor_notices(child) if child.is_dir() else shared
-        if not notices:
-            out.append(f"{name}/{child.name}: không có LICENSE/NOTICE/SOURCE ghi nguồn và license của mã vendor")
-    for note in sorted(
-        {p for c in root.iterdir() if c.is_dir() and c.name not in own for p in _vendor_notices(c)} | set(shared)
-    ):
-        hit = VENDOR_RISKY_RE.search(_read_head(note))
-        if hit:
-            out.append(
-                f"{note.relative_to(base)}: license có điều khoản hạn chế ('{hit.group(0)}') — rà trước khi dùng"
-            )
-    return out
-
-
-def vendor_source_gaps(base: Path, name: str, own: Set[str]) -> List[str]:
-    """File SOURCE/ORIGIN tự viết thiếu dòng `License:` hoặc URL nguồn — cảnh báo (exit 1 khi `--strict`)."""
-    root = base / name
-    if not root.is_dir():
-        return []
-    notes = [n for c in sorted(root.iterdir()) if c.is_dir() and c.name not in own for n in _vendor_notices(c)]
-    out = []
-    for note in [*_vendor_notices(root), *notes]:
-        text = _read_head(note) if VENDOR_SOURCE_RE.fullmatch(note.name) else ""
-        if text and not (
-            re.search(r"^\s*[-*]?\s*[*_]*License[*_]*\s*:", text, re.I | re.M) and re.search(r"https?://", text)
-        ):
-            out.append(
-                f"{note.relative_to(base)}: ghi nguồn thiếu dòng `License:` hoặc URL repo gốc (kèm commit, ngày)"
-            )
-    return out
-
-
-def _package_jsons(base: Path) -> List[Path]:
-    """`package.json` ở gốc và hai cấp dưới (apps/*, packages/*), bỏ `node_modules`/`.git`."""
-    found = [base / "package.json", *sorted(base.glob("*/package.json")), *sorted(base.glob("*/*/package.json"))]
-    return [p for p in found if p.is_file() and not {"node_modules", ".git"} & set(p.relative_to(base).parts)]
-
-
-def _npm_deps(files: List[Path]) -> Set[str]:
-    """Tên gói trong mọi nhóm phụ thuộc; bí danh `"x": "npm:preline@3"` tính theo gói thật."""
-    names: Set[str] = set()
-    for f in files:
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        for k in NPM_DEP_KEYS:
-            for n, v in (data.get(k) if isinstance(data.get(k), dict) else {}).items():
-                alias = NPM_ALIAS_RE.match(str(v))
-                names |= {n, alias.group(1)} if alias else {n}
-    return names
-
-
-def vendor_watch_hits(base: Path, entries: List[Dict[str, Any]], dirs: Tuple[str, ...]) -> List[Dict[str, Any]]:
-    """Mục trong danh sách theo dõi (`ui-vendor-watchlist.json`) xuất hiện trong `package.json` (tên gói, kể cả bí danh
-    `npm:`) hoặc trong văn bản ghi nguồn: `package.json`, NOTICE/LICENSE/SOURCE ở gốc và trong thư mục vendor — không đọc
-    mã vendor (chậm, và nhắc tên một thư viện trong mã không phải là dùng nó)."""
-    pkgs = _package_jsons(base)
-    deps = _npm_deps(pkgs)
-    texts = [*pkgs, *_vendor_notices(base)]
-    for d in dirs:
-        root = base / d
-        if root.is_dir():
-            texts += _vendor_notices(root) + [
-                n for c in sorted(root.iterdir()) if c.is_dir() for n in _vendor_notices(c)
-            ]
-    blob = "\n".join(_read_head(p) for p in texts)
-    hits = []
-    for e in entries:
-        pkg = next((n for n in deps for pat in e.get("npm", []) if fnmatch.fnmatchcase(n, pat)), "")
-        pat_text = next((t for t in e.get("text", []) if re.search(t, blob, re.I)), "")
-        if pkg or pat_text:
-            hits.append({**e, "found": pkg or pat_text})
-    return hits
-
-
-def cmd_vendor_check(args: argparse.Namespace) -> int:
-    base = project_dir()
-    asked = tuple(d.strip() for d in args.dirs.split(",") if d.strip()) if args.dirs else VENDOR_DIRS
-    outside = [d for d in asked if not (base / d).resolve().is_relative_to(base.resolve())]
-    dirs = tuple(posixpath.normpath(d) for d in asked if d not in outside)
-    allowed = {a.strip().lower() for a in (args.allow or "").split(",") if a.strip()}
-    own_names = {o.strip() for o in (args.own or "").split(",") if o.strip()}
-    own = {d: own_names | (_harness_skills(base) if d == SKILLS_DIR else set()) for d in dirs}
-    watch = json.loads(VENDOR_WATCHLIST.read_text(encoding="utf-8")) if VENDOR_WATCHLIST.is_file() else {"entries": []}
-    problems = [p for d in dirs for p in vendor_dir_problems(base, d, own[d])]
-    hits = [h for h in vendor_watch_hits(base, watch["entries"], dirs) if h["name"].lower() not in allowed]
-    errors = [f"--dirs {d}: nằm ngoài dự án" for d in outside] + problems
-    errors += [f"{h['name']} ({h['license']}): {h['why']}" for h in hits if h["level"] == "deny"]
-    warns = [f"{h['name']} ({h['license']}): {h['why']}" for h in hits if h["level"] != "deny"]
-    warns += [g for d in dirs for g in vendor_source_gaps(base, d, own[d])]
-    if args.json:
-        print(
-            json.dumps({"errors": errors, "warnings": warns, "checked": watch.get("checked", "")}, ensure_ascii=False)
-        )
-    else:
-        print("\n".join([*(f"✗ {e}" for e in errors), *(f"⚠ {w}" for w in warns)]) or "✓ vendor UI: không vấn đề.")
-    return 1 if errors or (warns and args.strict) else 0
+vendor_notice_name, _vendor_notices, _harness_skills = (
+    _blueprint_part(name, with_core=False, module="xt_vendor")
+    for name in ("vendor_notice_name", "_vendor_notices", "_harness_skills")
+)
+cmd_vendor_check = _blueprint_part("cmd_vendor_check", module="xt_vendor")
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -12619,15 +10335,23 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def _audit_check_cmd(args: argparse.Namespace) -> int:
     """`audit check FILE [--strict]`: lỗi sổ → exit 1; thiếu file / không phải UTF-8 → exit 2, báo gọn, không traceback."""
+    _sibling_imports()
+    import xt_audit_due  # `--today` chỉ ở `audit check`, không ở `release-check`: cổng không lùi ngày được
+
+    if (today := xt_audit_due.parse_today(args.today)) is None:
+        return 2
     try:
-        errors, counts = audit_check(Path(args.file), strict=args.strict)
+        errors, counts = audit_check(Path(args.file), strict=args.strict, today=today)
     except (OSError, ValueError) as exc:
         print(f"✗ {args.file}: không đọc được sổ: {exc}", file=sys.stderr)
         return 2
     for e in errors:
         print(f"✗ {args.file}: {e}")
+    for w in xt_audit_due.warnings(audit_findings(Path(args.file)), today):
+        print(f"⚠ {args.file}: {w}")
     summary = " · ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "trống"
-    print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else ""))
+    asked = f" (xét theo ngày {today})" if args.today else ""
+    print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else "") + asked)
     return 1 if errors else 0
 
 
@@ -13322,6 +11046,11 @@ def _reg_dups(values: Iterable[Any]) -> List[str]:
     return sorted(v for v, n in Counter(v for v in values if isinstance(v, str)).items() if n > 1)
 
 
+def _xru(name: str, *args: Any) -> Any:
+    """`xt_registry_usage.<name>(core, *args)`: mức dùng thật của sổ đăng ký (T-5797), xt.py chỉ giữ móc."""
+    return getattr(_sibling_imports("xt_registry_usage"), name)(sys.modules[__name__], *args)
+
+
 def registry_errors(data: Any) -> List[str]:
     """Lỗi schema 1 của registry (rỗng = hợp lệ): gốc `{schema: 1, products: [...]}`, mỗi sản phẩm đủ khoá, repo không trùng."""
     schema = data.get("schema") if isinstance(data, dict) else None
@@ -13330,7 +11059,8 @@ def registry_errors(data: Any) -> List[str]:
     products = data.get("products")
     if not isinstance(products, list):
         return ["products: phải là mảng"]
-    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products")]
+    extra, products = _xru("split_extensions", data, products)
+    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products", "max_behind")] + list(extra)
     errs += [m for i, p in enumerate(products) for m in _reg_product_errors(p, f"products[{i}]")]
     return errs + [f"repo trùng {r!r}" for r in _reg_dups(p.get("repo") for p in products if isinstance(p, dict))]
 
@@ -13427,8 +11157,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             print(f"✗ {e}", file=sys.stderr)
         return 2
     out = registry_report(data, args.framework, today)
-    print(json.dumps(out, ensure_ascii=False) if args.json else _registry_text(out, args.file))
-    return 1 if args.strict and (out["drift"] or out["expired"]) else 0
+    return int(_xru("finish", args, data, out, today))
 
 
 def github_origin_slug(origin: str) -> str:
@@ -13716,12 +11445,22 @@ def read_stage(base: Path) -> Optional[Dict[str, Any]]:
 
 
 def _stage_git_seen(base: Path) -> str:
-    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không chạy được git."""
+    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không có
+    git. Git lỗi hoặc hết giờ trong repo thật → StageError: "không biết" khác "chưa từng có" (AUD-CODE-028)."""
     try:
         r = _git(base, "log", "--all", "--source", "-1", "--format=%h %S", "--", STAGE_LEDGER)
     except OSError:
         return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    if r.returncode == 0 or not any((d / ".git").exists() for d in (base, *base.parents)):
+        return r.stdout.strip()
+    raise StageError(f"không xác minh được lịch sử của {STAGE_LEDGER} (git exit {r.returncode}) — sửa git rồi chạy lại")
+
+
+def _stage_history_cut(base: Path) -> str:
+    """Clone nông mà sổ vắng: không biết sổ từng có hay không → lý do; '' khi thấy đủ lịch sử (AUD-CODE-028)."""
+    if _git(base, "rev-parse", "--is-shallow-repository").stdout.strip() != "true":
+        return ""
+    return f"clone nông (shallow) không cho biết {STAGE_LEDGER} từng có hay không — chạy `git fetch --unshallow` rồi thử lại"
 
 
 def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]]) -> Dict[str, Any]:
@@ -13729,7 +11468,7 @@ def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, 
     Thư mục cha của sổ là symlink → từ chối trước khi khoá/ghi (AUD-SEC-651); chỉ xét từ `base` xuống."""
     links = [q.as_posix() for q in Path(STAGE_LEDGER).parents if q != Path(".") and (base / q).is_symlink()]
     if links:
-        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết (AUD-SEC-651)")
     with _state_lock(base):
         new = fn(read_stage(base))
         why = stage_problem(new)
@@ -13787,7 +11526,9 @@ def stage_plan_problem(base: Path, plan: str) -> str:
         led = read_stage(base)
     except StageError as exc:
         return str(exc)
-    if led is None:
+    if led is None:  # clone nông chỉ chặn PLAN có khai giai đoạn: dự án không dùng giai đoạn không bị khoá oan
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            return _stage_history_cut(base) if plan_stage((base / plan).read_text(encoding="utf-8")) else ""
         return ""
     try:
         got = plan_stage((base / plan).read_text(encoding="utf-8"))
@@ -14194,6 +11935,8 @@ def _release_stage(base: Path) -> Dict[str, str]:
         led = read_stage(base)
     except StageError as exc:
         return _release_row("stage", "FAIL", str(exc))
+    if led is None and (cut := _stage_history_cut(base)):
+        return _release_row("stage", "FAIL", cut)
     if led is None:
         return _release_row("stage", "N/A", f"không dùng giai đoạn sản phẩm ({STAGE_LEDGER} vắng)", "SHOULD")
     where = f"{led['cycle']} giai đoạn {led['stage']} ({STAGE_NAMES[led['stage']]}, {led['status']})"
@@ -14274,37 +12017,35 @@ def _verified_blueprint_run(base: Path, bp: Path) -> Optional[Dict[str, Any]]:
     }
 
 
-def human_must_ids() -> Set[str]:
-    """Các ID lớp B ở bảng chính thức (D-529) của khung đã cài."""
-    path = DEFAULT_FRAMEWORK / "11-autonomous-loop/stop-points-and-escalation.md"
+def human_must_ids(fw: Optional[Path] = None) -> Set[str]:
+    """Các ID lớp B ở bảng chính thức (D-529: đúng 16 mục đã đối chiếu) của khung `fw` (vắng: khung đã cài)."""
+    path = (fw or DEFAULT_FRAMEWORK) / "11-autonomous-loop/stop-points-and-escalation.md"
     text = path.read_text(encoding="utf-8")
     section = re.search(r"^## Phân lớp các mục MUST có công việc của người$([\s\S]*?)(?=^## |\Z)", text, re.M)
     if not section:
         raise ValueError(f"{path.name}: thiếu bảng lớp A/B/C")
     items = re.findall(r"^\| `([A-Z][A-Z0-9-]+-\d{3,})` \| ([ABC]) \|", section[1], re.M)
     lines = [line for line in section[1].splitlines() if line.startswith("| `")]
-    if (
-        len(items) != 16  # D-529: số mục đã đối chiếu của bảng phiên bản 1
-        or len(items) != len(lines)
-        or len({key for key, _ in items}) != len(items)
-        or {kind for _, kind in items} != set("ABC")
-    ):
+    if {len(items), len(lines), len(dict(items))} != {16} or {kind for _, kind in items} != set("ABC"):
         raise ValueError(f"{path.name}: ID/lớp thiếu, trùng hoặc không hợp lệ")
     return {key for key, kind in items if kind == "B"}
 
 
-def _release_blueprint(base: Path, blueprint: str) -> Dict[str, str]:
+def _release_blueprint(base: Path, blueprint: str, fw: Optional[Path] = None) -> Dict[str, str]:
     bp = base / blueprint
     if not bp.is_file():
         return _release_row("blueprint", "FAIL", f"không thấy {blueprint} — `xt.py compose` rồi tick theo bằng chứng")
     try:
         s = blueprint_status(bp)
-        waiting = set(s["open_must"]) & human_must_ids() if s["open_must"] else set()
         run = _verified_blueprint_run(base, bp) or _blueprint_run(bp)
     except (OSError, ValueError) as exc:  # ValueError: không phải UTF-8 — FAIL có JSON, không traceback (AUD-CODE-017)
         return _release_row("blueprint", "FAIL", f"không đọc được {blueprint} (hoặc backlog nó khai): {exc}")
     if run is None:
         return _release_row("blueprint", "FAIL", "không chạy được lệnh kiểm (XT_RECORD_TIMEOUT sai)")
+    try:
+        waiting = set(s["open_must"]) & human_must_ids(fw) if s["open_must"] else set()
+    except (OSError, ValueError) as exc:
+        return _release_row("blueprint", "FAIL", f"không đọc được khung đang chọn (đổi bằng `--framework`): {exc}")
     autonomous = set(s["open_must"]) - waiting
     bad = [f"MUST mở {len(autonomous)}"] if autonomous else []
     bad += [f"miễn trừ không hợp lệ {len(s['bad_waivers'])}"] if s["bad_waivers"] else []
@@ -14357,7 +12098,7 @@ def _release_verify(base: Path) -> Dict[str, str]:
         return _release_row(
             "verify",
             "FAIL",
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết vòng của cây chính đã"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết cây chính đã"
             " `loop verify --all` chưa",
         )
     here = state_dir(base.resolve()) / "state.json"
@@ -14532,7 +12273,7 @@ def _release_prod_switch(base: Path, log: str = DECISIONS_LOG) -> Dict[str, str]
         return _release_row("prod_switch", "N/A", f"không có {log}", "SHOULD")
     pending = prod_pending(texts)
     if pending:
-        where = ", ".join(f"{i or 'ngoài mục D-NNN'} ({f})" for i, f, _ in pending)
+        where = ", ".join(dict.fromkeys(f"{i or 'ngoài mục D-NNN'} ({f})" for i, f, _ in pending))
         return _release_row(
             "prod_switch",
             "N/A",
@@ -14969,9 +12710,8 @@ def _go_sign_rows(text: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List
     chép đúng cách đọc này và so thêm luật thô của nó (AUD-SEC-615). Lời từ chối đọc cả văn bản thô, regex rộng:
     `_go_no_go_refusals`."""
     part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
-    if len(part) != 2:
-        return []
-    return _sign_rows_in(re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0], row_re)
+    section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
+    return _sign_rows_in(section, row_re)
 
 
 def _sign_rows_in(section: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List[Tuple[str, str]]:
@@ -15006,33 +12746,16 @@ def _go_visible_name(name: str) -> bool:
 GO_FRONT_RE = re.compile(r"\A---\n.*?\n---\n", re.S)  # frontmatter: không phải tiêu đề
 
 
-def _go_no_go_names_version(name: str, text: str, version: str) -> bool:
-    """GO-NO-GO này của `version` (AUD-HAR-200): đuôi tên file `-v<VERSION>.md` hay dòng tiêu đề `# ` đầu tiên chứa
-    `v?<VERSION>` nguyên token (`-rc1`, `.1`, `11.2.0` không khớp) — không quét toàn văn (bảng nhắc bản khác)."""
-    ver = re.escape(version)
-    if re.search(rf"(?<![\w.])v?{ver}\.md$", name):
-        return True
-    title = re.search(r"^# .*$", GO_FRONT_RE.sub("", text, count=1), re.M)
-    return bool(title and re.search(rf"(?<![\w.])v?{ver}(?![\w-]|\.\w)", title[0]))
-
-
-def _go_no_go_docs(base: Path, version: str) -> Iterator[Tuple[str, str]]:
-    """(đường tương đối, nội dung) của mọi `GO-NO-GO*.md` của `v<version>` ở `GO_NO_GO_DIRS`; lỗi đọc → OSError có tên
-    file (có thể giấu bản ký — bên gọi coi là FAIL)."""
-    for d in GO_NO_GO_DIRS:
-        for p in sorted((base / d).glob("GO-NO-GO*.md")):
-            rel = p.relative_to(base).as_posix()
-            try:
-                text = p.read_text(encoding="utf-8")
-            except (OSError, ValueError) as exc:
-                raise OSError(f"không đọc được {rel}: {exc}") from exc
-            if _go_no_go_names_version(p.name, text, version):
-                yield rel, text
+def _go_no_go_docs(
+    base: Path, version: str, reading: Callable[[Iterable[object]], bool] = all
+) -> Iterator[Tuple[str, str]]:
+    """`xt_release_read.go_docs`; `reading=any` chỉ cho đường đọc lời từ chối (AUD-HAR-216)."""
+    yield from _sibling_imports("xt_release_read").go_docs(sys.modules[__name__], base, version, reading)
 
 
 def _release_go_no_go(base: Path) -> Dict[str, str]:
     """GO-NO-GO khớp `VERSION` (AUD-HAR-197, 3.29.0 phát hành không có file): tìm `GO-NO-GO*.md` của `v<VERSION>`
-    (`_go_no_go_names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
+    (`names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
     người ký); không có VERSION → N/A SHOULD; không đọc được → FAIL (có thể giấu bản ký)."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
@@ -15043,9 +12766,9 @@ def _release_go_no_go(base: Path) -> Dict[str, str]:
     found: List[str] = []
     try:
         for rel, text in _go_no_go_docs(base, version):
-            if _go_no_go_signed(text):
+            if _sibling_imports("xt_release_read").signed(sys.modules[__name__], text):
                 return _release_row("go_no_go", "PASS", f"{rel}: GO-NO-GO v{version} đã ký §5")
-            found.append(rel)
+            found.append(_sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text) or rel)
     except OSError as exc:
         return _release_row("go_no_go", "FAIL", str(exc))
     if found:
@@ -15432,15 +13155,14 @@ class _ShownView:
 def _markdown_shown(text: str) -> str:
     """Phần Markdown người ký thấy khi xem (AUD-HAR-320, AUD-HAR-322) — duyệt từng dòng theo khối CommonMark nên rào và
     chú thích không nuốt nhau (`<!--` trong khối code không ẩn phần sau; rào trong chú thích không mở khối). Bỏ BOM; bỏ
-    chú thích HTML `<!-- … -->` (cả nhiều dòng, chưa đóng → tới hết file); bỏ khối rào ``` / ~~~ (cả trong trích dẫn
-    và mục danh sách, chưa đóng → hết file — `_shown_fence_step`); bỏ khối code thụt ≥ 4 cách (tab = 4) ở đầu văn bản
-    hay sau dòng trống, khối rào/thụt/HTML/chú thích, dòng không phải đoạn văn (`SHOWN_BLOCK_LINE_RE`) — không sau dòng
-    đoạn văn/mục danh sách (dòng tiếp của nó). Khối HTML trình xem không hiện (`<script>`, `<style>`, `<?`,
-    `<![CDATA[`, `<!X` đầu dòng) ẩn tới hết dòng có đuôi đóng; HTML nội dòng (trừ chú thích) không xét.
+    chú thích HTML `<!-- … -->` (cả nhiều dòng, chưa đóng → tới hết file); bỏ khối rào ``` / ~~~ (cả trong trích dẫn,
+    mục danh sách, chưa đóng → hết file — `_shown_fence_step`); bỏ khối code thụt ≥ 4 cách (tab = 4) ở đầu văn bản hay
+    sau dòng trống, khối rào/thụt/HTML/chú thích, dòng không phải đoạn văn (`SHOWN_BLOCK_LINE_RE`) — không sau dòng đoạn
+    văn/mục danh sách. Khối HTML ẩn đầu dòng (`HTML_HIDDEN_RE`) ẩn tới đuôi đóng; giữa dòng: `xt_release_read.seen`.
     Giới hạn (phần lớn lệch về phía ẩn thêm): không theo dõi mục danh sách qua nhiều dòng — dòng thụt sau dòng trống
     trong mục bị coi là khối code, rào mở ở dòng tiếp của mục (không có dấu mục) chỉ đóng bằng rào đóng; khối thụt chỉ
-    nhận ở cấp gốc. Markdown cố tình đánh lừa vẫn có thể lệch — dòng ký §5 còn có guard `GO_SIGN` chặn agent ghi, và
-    lời từ chối NO-GO đọc cả văn bản thô (`_go_no_go_refusals`)."""
+    nhận ở cấp gốc. Markdown cố tình đánh lừa vẫn lệch được — dòng ký §5 còn guard `GO_SIGN`, và NO-GO đọc cả văn bản
+    thô (`_go_no_go_refusals`)."""
     view = _ShownView()
     kept: List[str] = []
     for raw in text.lstrip("\ufeff").split("\n"):
@@ -15455,6 +13177,9 @@ def _short_repr(text: str, limit: int = 120) -> str:
     return r if len(r) <= limit else r[: limit - 1] + "…"
 
 
+SIGN_WAYS_OUT = "sửa dòng `subject:` rồi ký lại trong cùng tệp, hoặc dời tệp cũ khỏi gốc/docs/docs/ops rồi lập tệp mới"
+
+
 def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
     """Lý do dòng `subject:` của `rel` không gắn chữ ký với ứng viên hiện tại; rỗng = gắn đúng. Chỉ xét phần người ký
     thấy (`_markdown_shown`); so đủ 64 hex từng ô; nhiều dòng cùng ô mà một dòng lệch → lệch (chặt), in nguyên văn dòng
@@ -15464,15 +13189,16 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
     found: Dict[str, List[Tuple[str, str]]] = {}
     for m in SUBJECT_LINE_RE.finditer(_markdown_shown(text)):
         found.setdefault(m[1].lower(), []).append((m[2].strip("`").lower(), m[0].strip()))
+    seen = _sibling_imports("xt_release_read").seen(sys.modules[__name__], text)  # chỉ dòng người xem thấy mới gắn
     for line in subject_lines(subject):
         kind, want = line.split()[1:]
         bad = [shown for got, shown in found.get(kind, []) if got != want]
         if bad:
             return (
                 f"{rel}: dòng {_short_repr(bad[0])} — chữ ký gắn ứng viên khác; ứng viên này: `{line}` "
-                "(người xem lại và ký lại)"
+                f"(người xem lại: {SIGN_WAYS_OUT})"
             )
-        if kind not in found:
+        if kind not in {m[1].lower() for m in SUBJECT_LINE_RE.finditer(seen)}:
             return f"{rel}: thiếu dòng `{line}` — chữ ký chưa gắn ứng viên (D-389)"
     return ""
 
@@ -15483,8 +13209,9 @@ def _signed_go_no_go(base: Path) -> List[Tuple[str, str]]:
     rỗng."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
-        docs = _go_no_go_docs(base, version)
-        return [(r, t) for r, t in docs if _go_no_go_signed(t) or _go_no_go_refusals(t)]
+        docs = _go_no_go_docs(base, version, any)  # từ chối: một cách đọc tiêu đề đủ; duyệt: cả hai
+        names = functools.partial(_sibling_imports("xt_release_read").names_version, sys.modules[__name__])
+        return [(r, t) for r, t in docs if _go_no_go_refusals(t) or (_go_no_go_signed(t) and names(r, t, version))]
     except (OSError, ValueError):
         return []
 
@@ -15532,7 +13259,8 @@ def _approval_problem(base: Path, rel: str, text: str, subject: Dict[str, Any]) 
         return f"{rel}: ngày ký {max(dates)} ở tương lai"
     if (today - min(dates)).days > days:
         return f"{rel}: chữ ký {min(dates)} hết hạn ({days} ngày — `{APPROVAL_DAYS_KEY}`)"
-    return _subject_problem(rel, text, subject)
+    hidden = _sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text)
+    return str(hidden) or _subject_problem(rel, text, subject)
 
 
 def _release_promotion(base: Path, fails: List[str], human: List[str], subject: Dict[str, Any]) -> Dict[str, Any]:
@@ -15589,8 +13317,8 @@ def _pending_signoff(base: Path, reasons: List[str], signer: str = "") -> Dict[s
     }
 
 
-def _go_sign_cells(text: str) -> Iterator[List[str]]:
-    part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
+def _go_sign_cells(text: str, view: Callable[[str], str] = _markdown_shown) -> Iterator[List[str]]:
+    part = re.split(r"^## 5\b.*$", view(text), maxsplit=1, flags=re.M)
     section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
     return (_go_cells(m[0]) for m in GO_SIGN_ROW_RE.finditer(section))
 
@@ -15661,7 +13389,9 @@ def _release_deploy(base: Path, subject: dict[str, Any]) -> list[dict[str, str]]
     return [_release_row("deploy", "FAIL", f"{reason} — kiểm cấu hình/sổ, chạy xt.py deploy run --env dev")]
 
 
-def release_check(base: Path, blueprint: str, status: str, unchecked_must: str = "warn") -> Dict[str, Any]:
+def release_check(
+    base: Path, blueprint: str, status: str, unchecked_must: str = "warn", fw: Optional[Path] = None
+) -> Dict[str, Any]:
     """Cổng G7 máy đọc (ADR-0029): gom `blueprint-status --strict --run`, `audit check --strict`, kiểm lại cuối của autopilot
     và cây git thành bảng PASS/FAIL/N-A có bằng chứng — cùng nguồn cho GO-NO-GO.md (phần máy) và JSON. GO chỉ khi không
     hàng BLOCKER nào FAIL; hàng N/A BLOCKER là việc của người (không tính GO, không tính NO-GO — ghi rõ). ADR-0031: pha
@@ -15670,7 +13400,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
     runs = {key: _release_run(base, blueprint, key, what) for key, what in RELEASE_RUN_KEYS}
     art_row, arts = _release_artifacts(base)
     rows = [
-        _release_blueprint(base, blueprint),
+        _release_blueprint(base, blueprint, fw),
         _release_audit(base, status),
         _release_verify(base),
     ]
@@ -15695,6 +13425,12 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
         *([art_row] if art_row else []),
         *_release_deploy(base, subject),
         _release_unchecked_must(base, blueprint, unchecked_must),
+        *(
+            _release_row("blueprint_drift", "WARN", m, "SHOULD")
+            for m in [_blueprint_drift(base, fw or DEFAULT_FRAMEWORK, blueprint)]
+            if m
+        ),
+        *(r for n in ("parallel", "guard_pin") if (p := addon(n)) for r in p.release_rows(sys.modules[__name__], base)),
         _release_go_no_go(base),
     ]
     fails = [r["id"] for r in rows if r["result"] == "FAIL" and r["level"] == "BLOCKER"]
@@ -15721,11 +13457,13 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
 
 def cmd_release_check(args: argparse.Namespace) -> int:
     base = project_dir()
-    out = release_check(base, args.blueprint, args.status, args.unchecked_must)
+    out = release_check(base, args.blueprint, args.status, args.unchecked_must, args.framework)
     if args.json:
         print(json.dumps(out, ensure_ascii=False))
     else:
-        print(f"release-check @ {(out['head'] or 'không có git')[:12]} — {out['verdict']}")
+        skipped = [r["id"] for r in out["rows"] if r["result"] == "N/A"]
+        skipped_note = f"{len(skipped)} hàng không kiểm" + (f": {', '.join(skipped)}" if skipped else "")
+        print(f"release-check @ {(out['head'] or 'không có git')[:12]} — {out['verdict']} · {skipped_note}")
         for r in out["rows"]:
             mark = {"PASS": "✓", "FAIL": "✗", "N/A": "–", "WARN": "⚠"}[r["result"]]
             print(f"{mark} {r['level']:<7} {r['id']:<12} {r['result']:<4} {r['evidence']}")
@@ -16377,8 +14115,7 @@ def _dev_execute(
 
 
 def cmd_deploy_dev(args: argparse.Namespace) -> int:
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     base = loop_root(project_dir())
     try:
         config = _xt_keys(base)
@@ -16663,9 +14400,9 @@ def _go_live_refusals(remote: Sequence[GoBlob], local: Sequence[GoBlob]) -> List
 
 
 def _go_git_env() -> Dict[str, str]:
-    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
+    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*`, `SSH_ASKPASS*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
     truyền tải `GO_GIT_KEEP_ENV`; không đọc cấu hình global/system (`url.*.insteadOf` đổi đích clone, `log.*`)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in GO_GIT_KEEP_ENV}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SSH_ASKPASS")) or k in GO_GIT_KEEP_ENV}
     return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
@@ -16877,7 +14614,8 @@ def worktree_state_files(base: Path) -> Optional[List[Path]]:
     sub = prefix.stdout.rstrip("\n")
     roots = [base, *(t / sub for t in trees)]
     files = dict.fromkeys(state_dir(r.resolve()) / "state.json" for r in roots)
-    return [f for f in files if os.path.lexists(f)]
+    found: Optional[List[Path]] = _sibling_imports("xt_release_read").present(files)  # không đọc được → None
+    return found
 
 
 def _sign_state_files(base: Path) -> List[Path]:
@@ -16885,7 +14623,7 @@ def _sign_state_files(base: Path) -> List[Path]:
     files = worktree_state_files(base)
     if files is None:
         raise ReleaseSignError(
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết còn việc `loop defer` ở cây"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết còn `loop defer` ở cây"
             " chính, agent không ký"
         )
     return files
@@ -17062,7 +14800,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
             f"chỉ người ký: `{RELEASE_SIGNOFF_KEY}: agent` chưa có ở cả xt.yaml cây làm việc lẫn nhánh chính (ADR-0074)"
         )
     if rc["fails"]:
-        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký")
+        why = "".join(f"; {r['id']}: {r['evidence']}" for r in rc.get("rows", []) if r["id"] in rc["fails"])
+        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký{why}")
     if rc["promotion"]["state"] == "rejected":
         raise ReleaseSignError(
             "người đã từ chối (NO-GO): " + "; ".join(rc["promotion"]["reasons"]) + " — agent không ký đè lời từ chối"
@@ -17076,7 +14815,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
     scale = _sign_scope_check(base)
     rel, text = _sign_doc(base, file)
     if _go_sign_rows(text) or _go_no_go_refusals(text):  # kể cả ô tên vô hình (AUD-SEC-629): không ký cạnh
-        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm")
+        ways = "" if _go_no_go_refusals(text) else f"; người: {SIGN_WAYS_OUT}"  # lời từ chối: không gợi lối vòng
+        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm{ways}")
     problem = _subject_problem(rel, text, rc["subject"])
     if problem:
         raise ReleaseSignError(problem)
@@ -17113,7 +14853,7 @@ def cmd_release_sign(args: argparse.Namespace) -> int:
         scale = (_blueprint_front(base, RELEASE_SIGN_BLUEPRINT) or ("", "", ""))[0]
         if scale in ("M", "L"):
             _scale_permission(base, "release_signoff_scale", scale, (_stage_clean_head(base),))
-        rc = release_check(base, RELEASE_SIGN_BLUEPRINT, RELEASE_SIGN_STATUS, unchecked_must="fail")
+        rc = release_check(base, RELEASE_SIGN_BLUEPRINT, RELEASE_SIGN_STATUS, unchecked_must="fail", fw=args.framework)
         rel = release_sign(base, args.file, args.note, rc)
     except (ReleaseSignError, StageError, ValueError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
@@ -18259,6 +15999,12 @@ def _debt_problem(
     rows = {r.get("ID", ""): r for r in ledger}
     probs = [_debt_row_problem(rows, key, head, i, False) for i in ids]
     probs += [_debt_row_problem(rows, key, head, i, True) for i in fixed]
+    live = (r for r in ledger if r.get("Mức") == "🔴" and r.get("Trạng thái") in ("mở", "chấp nhận"))  # AUD-HAR-186
+    probs += [
+        f"{r.get('ID')} là 🔴 còn mở của PR #{key} mà không khai — sửa rồi khai --fixed"
+        for r in live
+        if key in REVIEW_DEBT_RE.findall(r.get("Ghi chú", ""))
+    ]
     return next((p for p in probs if p), None) or (_debt_fixed_reused(base, last, fixed) if fixed else None)
 
 
@@ -18374,7 +16120,7 @@ def _bot_author_error(pr_arg: str, key: str, head: str, bot: str) -> str:
             pr = _gh_one(f"{target.path}/pulls/{key}")
             verified(pr, target.path, key, target.host, PrInputError)
             commits = _gh_items(f"{target.path}/pulls/{key}/commits?per_page=100")
-    except PrInputError as exc:
+    except (PrInputError, ValueError) as exc:
         return f"không kiểm được tác giả PR: {exc}"
     raw_head = pr.get("head")
     pr_head = str(raw_head.get("sha") or "") if isinstance(raw_head, dict) else ""
@@ -18440,12 +16186,13 @@ def _pr_reviewed(args: argparse.Namespace, base: Path) -> int:
         return {**rec, "reviews": [*reviews, entry]}
 
     update_reviews(base, key, add)
-    sid = args.slice or _slices().pr_slice(sys.modules[__name__], base, key)
+    root = loop_root(base)  # sổ lát của cây đang sửa, như `pr next` (AUD-HAR-643)
+    sid = args.slice or _slices().pr_slice(sys.modules[__name__], root, key)
     if not seen and sid:
         data = {"why": args.why, "confirmed": args.confirmed, "rejected": args.rejected, "clean": args.clean}
-        slice_append(base, sid, "review", "pr reviewed", key, data)
+        slice_append(root, sid, "review", "pr reviewed", key, data)
     if cost:  # chi phí lượt rà: ref là cost_id nên chạy lại không đếm trùng
-        _slices().write_cost(sys.modules[__name__], base, sid, "pr reviewed", cost)
+        _slices().write_cost(sys.modules[__name__], root, sid, "pr reviewed", cost)
     cur = seen[0] if seen else entry
     word = "chưa kết luận (cần review khác)" if args.inconclusive else "sạch" if args.clean else "còn lỗi chặn"
     print(f"✓ PR #{key}: review {word} ở {args.head[:7]}" + (" (đã ghi trước đó — không ghi thêm)" if seen else ""))
@@ -19020,7 +16767,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
         return 2
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
-    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
+    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d, bool(args.pr_json))  # AUD-HAR-626/628
     out = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
@@ -19169,17 +16916,19 @@ def _manifest_hex(value: object) -> Optional[str]:
     return value.removeprefix("sha256:") if isinstance(value, str) else None
 
 
-def _drift_files(base: Path, files: Dict[str, Any]) -> List[Dict[str, str]]:
-    """File trong manifest: thiếu → `missing`; hash khác hash khung đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex
-    trần) → `modified` (tuỳ chỉnh của dự án; file gốc `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732);
-    đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
+def _drift_files(base: Path, files: Dict[str, Any], deleted: Sequence[str] = ()) -> List[Dict[str, str]]:
+    """File trong manifest: thiếu → `missing` (`deleted`, dự án cố ý xoá → `modified`); hash khác hash khung
+    đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex trần) → `modified` (tuỳ chỉnh của dự án; file gốc
+    `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732); đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
     out = []
     for rel, digest in sorted(files.items()):
         path = _safe_rel_path(base, rel)
         try:
             have = _file_sha256(path) if path else None
         except OSError:
-            if rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
+            if rel in deleted:
+                out.append(_drift("file", "modified", rel, f"{rel} dự án đã xoá — lần nâng không chép lại"))
+            elif rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
                 out.append(_drift("file", "missing", rel, f"{rel} có trong manifest nhưng không còn ở dự án"))
             continue
         if have is None:
@@ -19254,12 +17003,10 @@ def drift_report(base: Path, latest_arg: Optional[str] = None) -> Dict[str, Any]
     manifest = _read_json_obj(base / ".xtemplates" / "manifest.json")
     installed, latest, found = _drift_version(base, latest_arg)
     if manifest is None:
-        found.append(
-            _drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu hoặc hỏng — chạy lại `install.py`")
-        )
+        found.append(_drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu/hỏng — chạy lại `install.py`"))
     else:
-        files, rules = manifest.get("files"), manifest.get("rules")
-        found += _drift_files(base, files if isinstance(files, dict) else {})
+        files, rules, gone = (manifest.get(key) for key in ("files", "rules", "deleted"))
+        found += _drift_files(base, files if isinstance(files, dict) else {}, gone if isinstance(gone, list) else ())
         found += _drift_permissions(base, rules if isinstance(rules, dict) else {})
     found += _drift_docs(base)
     ok = all(d["state"] == "modified" for d in found)
@@ -19484,9 +17231,9 @@ def _bench_pin_exec_path(guard: Any) -> None:
 
 
 def _bench_guard(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Lệnh/tool → guard như hook PreToolUse: bộ luật, lỗi giữa chừng → `_failure_decision`, rồi chính sách mặc định
-    (`apply_policy`, ADR-0018) hoặc `strict` (ask = chặn). `merge-check` là kết quả ghi trong ca (không gọi GitHub);
-    ca không ghi → như merge-check lỗi mạng."""
+    """Lệnh/tool → guard như hook PreToolUse: bộ luật, rồi chính sách mặc định (`apply_policy`, ADR-0018) hoặc `strict`
+    (ask = chặn). Luật ném lỗi → chặn, trừ lệnh chỉ đọc và khôi phục (ADR-0185). `merge-check` là kết quả ghi trong ca
+    (không gọi GitHub); ca không ghi → như merge-check lỗi mạng."""
     guard = env.module("guard")
     _bench_pin_exec_path(guard)
     verdict = inp.get("merge_check")
@@ -19496,11 +17243,13 @@ def _bench_guard(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
     payload = _bench_guard_payload(mode, inp, root)
     try:
         out = dict(guard._rule_decision(mode, payload, str(root)))
-    except Exception:  # như hook: guard ném lỗi → quyết định khi lỗi (merge/gh api hỏi → chặn; khác cho qua)
+    except Exception:
         out = dict(guard._failure_decision(mode, payload, guard._payload_cmd(payload)))
     strict = inp.get("policy") == "strict"
     final = out if strict else dict(guard.apply_policy(out))
     act = str(final.get("decision") or "")
+    if out.get("failed"):
+        act = "" if _sibling_imports("xt_adapter")._blind_ok({"tool": mode, "command": inp.get("command")}) else "deny"
     return {
         "allowed": not (act == "deny" or (strict and act == "ask")),
         "decision": act,
@@ -19671,6 +17420,7 @@ BENCH_HARNESS: Dict[str, Callable[[Dict[str, Any], BenchEnv], bool]] = {
     "blueprint_done": _bench_blueprint_done,  # vòng lặp khai done
     "na_skipped": _bench_na_skipped,  # nhóm audit N/A không bị quét lại
     "ask_removed": _bench_ask_removed,  # install gỡ rule `ask` của dự án
+    "release_specs": lambda i, e: bool(addon("acceptance").bench_release(sys.modules[__name__], e.scratch(i["files"]))),
 }
 
 
@@ -19854,8 +17604,8 @@ def _bench_print(out: Dict[str, Any]) -> None:
     )
     for g, n in out["groups"].items():
         print(
-            f"  {g:<8} {n['cases']:>3} ca · đạt {n['pass']} · false-green {n['false_green']} · chặn oan {n['false_red']}"
-            f" · lệch {n['mismatch']} · lỗi {n['error']}"
+            f"  {g:<8} {n['cases']:>3} ca · đạt {n['pass']} · false-green {n['false_green']}"
+            f" · chặn oan trên tập ca {n['false_red']} · lệch {n['mismatch']} · lỗi {n['error']}"
         )
     cov = out["coverage"]
     print(f"  phủ: {cov['covered']}/{cov['required']} ID bắt buộc, ngoài phạm vi {cov['out_of_scope']}")
@@ -20835,7 +18585,8 @@ def _trial_exec(base: Path, data: bytes, argv: List[str]) -> NoReturn:
         sys.stdout.flush()
         sys.stderr.flush()
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(base)}
-        rc = subprocess.run([sys.executable, "-I", str(d / "xt.py"), *argv], env=env, check=False).returncode
+        cmd = [sys.executable, "-I", str(d / "xt.py"), *argv]  # trần một ngày: rộng hơn mọi lượt trial
+        rc = subprocess.run(cmd, env=env, check=False, timeout=86_400).returncode
     finally:
         shutil.rmtree(d, ignore_errors=True)
     raise SystemExit(rc)
@@ -22648,8 +20399,7 @@ def _app_serve(srv: Any, token: str, open_browser: bool) -> int:
 
 def cmd_app(args: argparse.Namespace) -> int:
     """`xt.py app [--port N] [--no-open] [--smoke]`: app cục bộ (ADR-0038); `xt_app` import lười."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     from xt_app import server
 
     base = project_dir()
@@ -22671,10 +20421,9 @@ def cmd_app(args: argparse.Namespace) -> int:
 
 
 def _trial_parser(
-    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, example: str, codes: str
+    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, codes: str
 ) -> argparse.ArgumentParser:
-    epilog = f"ví dụ:\n  xt.py perf trial {name} {example}\n\nmã thoát: {codes}"
-    return tsub.add_parser(name, help=what, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter)
+    return tsub.add_parser(name, help=what, epilog=f"mã thoát: {codes}")
 
 
 def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -22693,6 +20442,8 @@ def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         psc.add_argument("--payload", metavar="FILE")
         psc.add_argument("--explain", metavar="SC-ID")
         psc.set_defaults(fn=lambda args: _sibling_imports("xt_session").command(sys.modules[__name__], args))
+    if sibling_exists("xt_find.py"):  # T-5833
+        _sibling_imports("xt_find").register(sub, sys.modules[__name__])
 
 
 def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -22706,19 +20457,17 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "start",
         "mở lần thử trên cây sạch: ghi giả thuyết + falsifier trước khi sửa",
-        "--hotspot src/hot.py --hypothesis 'bỏ vòng thừa' --falsifier 'primary > -5%'",
         "0 mở · 2 từ chối, không ghi gì (cây bẩn, HEAD lệch cây giữ/gốc, file khoá đổi, lần thử đang mở) · 3 một đường"
         " điểm nóng đã 3 lần liên tiếp không giữ hoặc hết budget",
     )
     pts.add_argument("--hotspot", action="append", required=True, metavar="PATH", help="đường file (lặp được)")
     pts.add_argument("--hypothesis", required=True, metavar="TEXT")
     pts.add_argument("--falsifier", required=True, metavar="EXPR", help="'<chỉ số> <op> <phần trăm>' so start_head")
-    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "", "0" + no)
+    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "0" + no)
     pfi = _trial_parser(
         tsub,
         "finish",
         "đo, quyết, giữ hoặc thu hồi (§4)",
-        "--json",
         "0 giữ · 1 thu hồi (`--no-apply`: cần thu hồi, chưa làm)" + no + " · 4 thu hồi lệch",
     )
     pfi.add_argument("--resume", action="store_true", help="lượt trước dở: đo lại một lần hoặc làm nốt (§9)")
@@ -22728,7 +20477,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "status",
         "pha, lần thử mở, đếm theo đường, lệnh kế",
-        "--json",
         "0"
         + no
         + " · 1 `--check` chưa đạt target, lần thử đang mở, cây bẩn hoặc commit lạ sau lần giữ · 3 `--check` chưa đạt,"
@@ -22742,7 +20490,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "abort",
         "bỏ lần thử: thu hồi đúng file candidate vào stash, tính vào 3 lần",
-        "--reason 'hướng sai'",
         "0 thu hồi xong · 2 không có lần thử, HEAD ≠ start_head, finish/abort khác đang chạy · 4 cây chưa về vân tay"
         " lúc start (in SHA stash, không thử cách khác)",
     )
@@ -22751,7 +20498,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "log",
         f"dựng khối PERF-LOG của vòng từ sổ ({PERF_TRIAL_LOG_MD})",
-        "--check",
         "0 · 1 `--check` lệch · 2 lần thử đang mở, cây bẩn ngoài PERF-LOG, HEAD lệch cây giữ",
     )
     plg.add_argument("--check", action="store_true", help="chỉ so file với bản dựng từ sổ")
@@ -22830,18 +20576,21 @@ def _add_release_ops(sub: "argparse._SubParsersAction[argparse.ArgumentParser]")
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="xt.py",
-        description="Công cụ khung X-Templates (cần CPython 3.13 trở lên)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="ví dụ:\n"
+        description="ví dụ:\n"
         "  xt.py list profiles\n"
         "  xt.py compose --profile web-app --industry fintech --scale M --out BLUEPRINT.md\n"
         "  xt.py blueprint-status BLUEPRINT.md --strict\n"
         "  xt.py loop record --task T-001 -- python3 -m unittest\n\n"
-        "mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 sai cách dùng hoặc không đọc được file/thư mục · 3 lỗi GitHub/"
+        "Công cụ khung X-Templates (cần CPython 3.13 trở lên)",
+        epilog="mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 sai cách dùng hoặc không đọc được file/thư mục · 3 lỗi GitHub/"
         "hết giờ (`merge-watch`, `pr reviewed`, `loop ci-triage`), hết lượt (`perf trial start`) · 4 thu hồi chưa về vân tay"
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
-    p.add_argument("--version", action="version", version=f"%(prog)s {framework_version()}")
+    xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
+    root = None if in_artifact() else SCRIPT_DIR.parent
+    how = {"action": xd and xd.VersionAction, "label": framework_version, "root": root}
+    p.add_argument("--version", **(how if xd else {"action": "version", "version": f"%(prog)s {framework_version()}"}))
     p.add_argument(
         "--framework",
         type=Path,
@@ -22888,14 +20637,14 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("what", choices=["profiles", "industries", "modules"])
     pl.set_defaults(fn=cmd_list)
     pc = sub.add_parser("compose")
-    pc.add_argument("--profile", required=True)
+    pc.add_argument("--profile", help="hồ sơ chính; bắt buộc khi không có --refresh")
     pc.add_argument("--industry", action="append")
     pc.add_argument(
         "--scale",
         choices=SCALES,
         help=f"vắng: giữ quy mô của bản đã ghép ở --out, chưa có thì {DEFAULT_SCALE} (ADR-0081)",
     )
-    pc.add_argument("--include-may", action="store_true")
+    pc.add_argument("--include-may", action=argparse.BooleanOptionalAction)
     pc.add_argument(
         "--add",
         action="append",
@@ -22905,7 +20654,15 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument(
         "--out", help="ghi FILE (MUST theo quy mô) + <tên>-BACKLOG.md (SHOULD/MAY) cạnh nó; ghép lại giữ trạng thái"
     )
-    pc.add_argument("--full", action="store_true", help="một file chứa mọi mức như trước ADR-0012 (không tách backlog)")
+    pc.add_argument(
+        "--full", action=argparse.BooleanOptionalAction, help="một file chứa mọi mức, không tách backlog (ADR-0012)"
+    )
+    pc.add_argument(
+        "--refresh",
+        action="store_true",
+        help="ghép lại theo cấu hình ghi trong bản đang có (--out, mặc định BLUEPRINT.md); cờ truyền kèm thì thắng",
+    )
+    pc.add_argument("--accept-drop", action="store_true", help="vẫn ghi dù có mục mất trạng thái/ghi chú (ADR-0183)")
     pc.add_argument(
         "--feature",
         action="append",
@@ -23100,7 +20857,8 @@ def build_parser() -> argparse.ArgumentParser:
     prg.add_argument("--file", default=REGISTRY_FILE, help=f"registry JSON schema 1 (mặc định {REGISTRY_FILE})")
     prg.add_argument("--json", action="store_true", help="in JSON {schema, version, products, drift, expired}")
     prg.add_argument("--today", default="", help="ngày so hạn ngoại lệ (YYYY-MM-DD; mặc định hôm nay)")
-    prg.add_argument("--strict", action="store_true", help="exit 1 khi còn sản phẩm lệch hoặc ngoại lệ hết hạn")
+    prg.add_argument("--strict", action="store_true", help="exit 1: lệch quá `max_behind` hoặc ngoại lệ hết hạn")
+    prg.add_argument("--usage", action="store_true", help="bảng mức dùng: blueprint/harness, bản và ngày tụt, MUST")
     prg.set_defaults(fn=cmd_registry)
     pull = prg.add_subparsers(dest="registry_cmd").add_parser(
         "pull", help="đồng bộ registry từ sổ triển khai của các clone cục bộ"
@@ -23148,7 +20906,8 @@ def build_parser() -> argparse.ArgumentParser:
     pg.set_defaults(fn=cmd_grant_check)
     pb = sub.add_parser("blueprint-status")
     pb.add_argument("file", help="BLUEPRINT.md, hoặc - để đọc stdin")
-    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ thiếu lý do")
+    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ không hợp lệ/quá hạn")
+    pb.add_argument("--today", type=_dt.date.fromisoformat, help="ngày YYYY-MM-DD thay hôm nay, để thử hạn miễn trừ")
     pb.add_argument(
         "--json",
         action="store_true",
@@ -23367,7 +21126,7 @@ def build_parser() -> argparse.ArgumentParser:
     psc = sub.add_parser("static-check", help="kiểm tĩnh theo loại trên tệp của dự án (ADR-0099): nfc, …")
     psc.add_argument(
         "kind",
-        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence",
+        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout",
     )
     psc.add_argument("paths", nargs="*", help="tệp hoặc thư mục (mặc định thư mục hiện tại)")
     psc.add_argument("--opt", action="append", default=[], metavar="KHOÁ=GIÁ-TRỊ", help="tuỳ chọn của loại, lặp được")
@@ -23406,6 +21165,7 @@ def build_parser() -> argparse.ArgumentParser:
     achk = asub.add_parser("check")
     achk.add_argument("file", help="docs/ops/AUDIT-STATUS.md")
     achk.add_argument("--strict", action="store_true", help="Definition of Complete: 0 🔴/🟠 mở, mọi nhóm đã quét/N/A")
+    achk.add_argument("--today", help="YYYY-MM-DD: xét hạn `chấp nhận` và cảnh báo theo ngày này")
     pau.set_defaults(fn=cmd_audit)
     pfb = sub.add_parser("feedback", help="phản hồi lỗi/cách khắc phục từ dự án đích về khung (ADR-0010)")
     fsub = pfb.add_subparsers(dest="fb_cmd", required=True)
@@ -23494,11 +21254,12 @@ def build_parser() -> argparse.ArgumentParser:
     pap.add_argument("--no-open", action="store_true", help="không tự mở trình duyệt")
     pap.add_argument("--smoke", action="store_true", help="tự gọi mọi route GET rồi thoát (0 = tất cả 200)")
     pap.set_defaults(fn=cmd_app)
+    getattr(_sibling_imports("xt_help_examples", None), "attach", lambda _: None)(p)
     return p
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    args = build_parser().parse_args(argv)
+def main(argv: Optional[List[str]] = None, parser: Optional[argparse.ArgumentParser] = None) -> int:
+    args = (parser or build_parser()).parse_args(argv)
     if args.cmd != "doctor" or args.drift:
         runtime = _python_runtime_error()
         if runtime:

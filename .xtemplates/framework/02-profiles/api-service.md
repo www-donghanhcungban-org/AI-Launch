@@ -4,7 +4,7 @@ kind: profile
 slug: api-service
 prefix: PRF-API
 modules: [04-standards/*, 05-architecture/*, 08-backend/*, 09-database/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Backend / API / dịch vụ
@@ -46,7 +46,7 @@ Quy tắc chọn phiên bản (né `x.0.0` mới ra, ưu tiên LTS): xem [`../01
 
 | Thành phần | Mặc định | Phiên bản (xác minh 2026-10-13) | Thay thế + điều kiện |
 |---|---|---|---|
-| Ngôn ngữ/runtime | Python (đội data/AI) · Node.js LTS (đội JS) · Go (hiệu năng, binary tĩnh) | Python 3.15.2 (2026-10-25; đã qua mốc 3.15.1 nên theo khuyến nghị cũ chuyển từ 3.14.x — 3.14.10 vẫn hỗ trợ tới 2030-10); Node 26 LTS từ 2026-10-28 hoặc 24 LTS 24.22.3 (Maintenance; 22 LTS tới 2027-04); Go 1.27.4 | Java/Spring Boot 4.1.3 (4.2.0 mới ra 2026-11-20, chờ bản vá đầu) khi doanh nghiệp đã chuẩn Java; .NET/Rust khi đội có sẵn |
+| Ngôn ngữ/runtime | Python (đội data/AI) · Node.js LTS (đội JS) · Go (hiệu năng, binary tĩnh) | Nhánh theo [`runtime-versions.json`](../runtime-versions.json); ghim bản vá mới nhất của nhánh | Java/Spring Boot 4.1.3 (4.2.0 mới ra 2026-11-20, chờ bản vá đầu) khi doanh nghiệp đã chuẩn Java; .NET/Rust khi đội có sẵn |
 | Khung API | FastAPI (Py) · NestJS hoặc Hono/Fastify (TS) · net/http + chi (Go) | fastapi 0.143.0 (2026-10-08) · `@nestjs/core` 12.1.3 · hono 4.13.13 · fastify 5.12.6 | Django 5.2 LTS (5.2.18) khi cần admin/ORM đầy đủ; Django 6.1.2 không LTS |
 | Hợp đồng API | OpenAPI (sinh từ code có kiểm, hoặc contract-first) | OAS 3.2.1 (2026-09-10); tối thiểu 3.1 | gRPC/protobuf cho nội bộ hiệu năng cao; AsyncAPI cho event |
 | Định dạng lỗi | RFC 9457 `application/problem+json` | RFC 9457 (obsoletes 7807) | — (bắt buộc) |
@@ -63,7 +63,7 @@ Quy tắc chọn phiên bản (né `x.0.0` mới ra, ưu tiên LTS): xem [`../01
 
 ## Checklist
 
-- [ ] `PRF-API-001` **MUST** Có một file OpenAPI (≥ 3.1) là nguồn sự thật của API: sinh từ code có kiểm hoặc contract-first; lint 0 lỗi; CI chặn breaking change chưa được duyệt. → Kiểm: job CI `spectral lint openapi.yaml` exit 0 + `oasdiff breaking base.yaml head.yaml` exit 0 (hoặc có nhãn `api-breaking-approved` trên PR). · Nguồn: OAS 3.2.1
+- [ ] `PRF-API-001` **MUST** Có một file OpenAPI (≥ 3.1) là nguồn sự thật của API: sinh từ code có kiểm hoặc contract-first; lint 0 lỗi; CI chặn breaking change chưa được duyệt. → Kiểm: job CI `spectral lint openapi.yaml` exit 0 + `oasdiff breaking --fail-on ERR base.yaml head.yaml` exit 0 (hoặc có nhãn `api-breaking-approved` trên PR). · Nguồn: OAS 3.2.1
 - [ ] `PRF-API-002` **MUST** Mọi phản hồi lỗi 4xx/5xx theo RFC 9457 (`Content-Type: application/problem+json`, có `type`, `title`, `status`, `detail` không lộ stack/SQL). → Kiểm: contract test duyệt mọi endpoint, mọi mã lỗi: header đúng + schema Problem Details; test 500 giả lập không chứa stack trace. · Nguồn: RFC 9457 §3
 - [ ] `PRF-API-003` **MUST** Mọi route deny-by-default: route không cần xác thực phải nằm trong allowlist công khai có chủ sở hữu; phân quyền theo [`../08-backend/authn-authz.md`](../08-backend/authn-authz.md). → Kiểm: test "route-perms" liệt kê router lúc chạy, mọi route ngoài allowlist gọi không token → 401/403. · Nguồn: ASVS 5.0 V8 (Authorization)
 - [ ] `PRF-API-004` **MUST** Rate limit + quota theo client/tenant/IP ở edge hoặc middleware; vượt → 429 kèm `Retry-After`. → Kiểm: test integration bắn N+1 request trong cửa sổ → 429 + header `Retry-After`; cấu hình ngưỡng nằm trong repo. · Nguồn: ASVS 5.0 V2 (Validation & Business Logic — anti-automation)
@@ -71,7 +71,7 @@ Quy tắc chọn phiên bản (né `x.0.0` mới ra, ưu tiên LTS): xem [`../01
 - [ ] `PRF-API-006` **MUST@M** Tách `/healthz` (liveness: tiến trình sống) và `/readyz` (readiness: DB/cache/queue sẵn sàng); orchestrator chỉ route traffic khi ready. → Kiểm: test Testcontainers tắt DB → `/readyz` 503, `/healthz` 200; manifest K8s/compose trỏ đúng 2 probe.
 - [ ] `PRF-API-007` **MUST** Graceful shutdown: nhận SIGTERM → ngừng nhận kết nối mới, đợi request đang chạy xong trong giới hạn, đóng pool DB, exit 0. → Kiểm: test gửi SIGTERM khi có request chậm đang chạy → request hoàn tất, exit code 0; `terminationGracePeriodSeconds` (hoặc tương đương) > timeout drain. · Nguồn: 12-factor IX (Disposability)
 - [ ] `PRF-API-008` **MUST** Cấu hình chỉ từ biến môi trường, không nhánh code theo tên môi trường; biến bắt buộc được validate lúc khởi động (fail-fast, in tên biến thiếu, không in giá trị). → Kiểm: khởi động thiếu biến bắt buộc → exit ≠ 0 và stderr nêu tên biến; test đọc cấu hình bằng schema (pydantic-settings/zod/envconfig). · Nguồn: 12-factor III (Config)
-- [ ] `PRF-API-009` **MUST** Image container: multi-stage, chạy user non-root, base image ghim digest, không chứa secret/ `.env`; quét lỗ hổng trước khi push. → Kiểm: `docker inspect` → `Config.User` ≠ root; Dockerfile `FROM ...@sha256:`; job scan image 0 CRITICAL (chi tiết → [`../12-security/supply-chain.md`](../12-security/supply-chain.md)).
+- [ ] `PRF-API-009` **MUST** Image container: multi-stage, chạy user non-root, base image ghim digest, không chứa secret/ `.env`; quét lỗ hổng trước khi push. → Kiểm: `docker inspect` → `Config.User` khác rỗng, `root` và `0` (rỗng là chạy root); Dockerfile `FROM ...@sha256:`; job scan image 0 CRITICAL (chi tiết → [`../12-security/supply-chain.md`](../12-security/supply-chain.md)).
 - [ ] `PRF-API-010` **MUST@M** Ngân sách p95 latency theo nhóm endpoint (đọc / ghi / tìm kiếm) ghi trong `PROJECT.md`, kiểm bằng load test có ngưỡng; thay cho Core Web Vitals của web. → Kiểm: `k6 run` với `thresholds: {http_req_duration: ['p(95)<NNN']}` chạy nightly/trước release, exit 0 (phương pháp → [`../14-testing-quality/performance-and-load.md`](../14-testing-quality/performance-and-load.md)).
 - [ ] `PRF-API-011` **MUST** Contract test chạy trong CI: Schemathesis từ OpenAPI (property-based) và/hoặc Pact với consumer thật; không merge khi hợp đồng vỡ. → Kiểm: job `schemathesis run openapi.yaml --checks all` 0 failure, hoặc `pact verify` xanh với broker.
 - [ ] `PRF-API-012` **MUST** Validate mọi đầu vào ở biên bằng schema (body, query, path, header); giới hạn kích thước body; từ chối trường lạ ở endpoint nhạy cảm. → Kiểm: test gửi body vượt giới hạn → 413; trường sai kiểu → 422 theo RFC 9457; fuzz schema (Schemathesis) không gây 500. · Nguồn: ASVS 5.0 V2

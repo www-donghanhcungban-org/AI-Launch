@@ -1,7 +1,7 @@
 ---
 title: Gói sản phẩm (packs) — hợp đồng
 kind: index
-updated: 2026-12-17
+updated: 2026-12-24
 ---
 
 # Gói sản phẩm có phiên bản (ADR-0068 lát B/C)
@@ -13,7 +13,7 @@ updated: 2026-12-17
 | Gói | Stack | Nghiệm thu | Prototype | Ghi chú |
 |---|---|---|---|---|
 | [`web-api-ts`](web-api-ts/README.md) | Node 24 · pnpm 12 · TypeScript · Postgres 17 (RLS) · kysely · vitest · biome | `.github/workflows/pack-web-api.yml` của khung | `pnpm prototype` | API nhiều tenant, UI ghi chú và bản dev Compose |
-| [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung: T-5058) | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
+| [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung mới kiểm lần chạy đầu; nghiệm thu đầy đủ: T-5058) | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
 
 ## Cấu trúc một gói
 
@@ -37,7 +37,9 @@ nằm ngoài `starter/` → installer từ chối gói. Vắng khoá vẫn cài 
 - `xt_yaml` chỉ áp vào `xt.yaml` khi starter được chép (repo sạch), và chỉ khoá vắng/rỗng — khoá dự án đã điền giữ nguyên,
   `--plan` hiện ở `kept` (`own` + `pack`); brownfield/nâng bản: `--plan` liệt kê là `suggested`.
 - Manifest dự án (`.xtemplates/manifest.json`) ghi `packs.<id>`: phiên bản, danh sách starter đã chép, managed.
-- **Nâng N → N+1:** cài lại bằng khung mới. **Lùi:** cài lại bằng bản khung cũ (managed chưa sửa về bản cũ); mã starter là
-  của dự án — lùi bằng git.
+- **Nâng N → N+1:** cài lại bằng khung mới. **Lùi:** `git revert` commit nâng, cả khung lẫn mã starter về đúng bản cũ. Cài
+  lại bằng bản khung cũ chỉ trả tệp managed chưa sửa về bản cũ, không gỡ tệp và hook mà bản mới đã thêm.
+  `git revert` không gỡ git hook: máy mới cài hook khung cùng lần nâng thì xoá `pre-commit`, `commit-msg`, `pre-push` trong
+  `.git/hooks/`.
 - Gói mới: thư mục mới đúng bảng trên, bộ nghiệm thu chạy được từ repo sạch trong CI, mỗi lớp bảo vệ quan trọng có ≥ 1 ca
   trong `mutants.json`, thêm dòng vào bảng đầu file và `CHANGELOG.md`.

@@ -284,7 +284,8 @@ def release_rows(doc: Any) -> dict[str, Doc]:
     """Kiểm schema, đủ các hàng nền và kết luận từ cùng một snapshot. Caller đối chiếu ứng viên riêng."""
     if (
         not isinstance(doc, dict)
-        or doc.get("schema") not in xt.RELEASE_SCHEMAS
+        or type(doc.get("schema")) is not int  # 4.0 và True bằng số nguyên khi so `in` (AUD-HAR-1013)
+        or doc["schema"] not in xt.RELEASE_SCHEMAS
         or not isinstance(doc.get("rows"), list)
         or xt._deploy_utc(doc.get("at")) is None
     ):
@@ -880,7 +881,7 @@ def change_failure(receipts: list[Doc], now: datetime.datetime) -> Measured:
     """`rollback_rate` của production trong 28 ngày so với 56 ngày trước đó, theo `finished` của receipt."""
     recent_lo, base_lo = now - RECENT_DAYS * DAY, now - (RECENT_DAYS + BASELINE_DAYS) * DAY
     prod = [
-        (at, r["result"] == "rolled_back")
+        (at, r["result"] in ("rolled_back", "rollback_failed"))  # lùi hỏng cũng là đổi hỏng
         for r in _releases(receipts)
         if r["env"] in PRODUCTION_ENVS and (at := xt._deploy_utc(r["finished"])) is not None
     ]
@@ -1159,7 +1160,10 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"ví dụ:\n  python3 scripts/xt_flow.py --project ../shop --json\n\n{__doc__}",
+    )
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--prs", help="JSON pr next --json của các PR trong đợt")
     parser.add_argument("--release", help="Báo cáo release-check --json đã chạy")

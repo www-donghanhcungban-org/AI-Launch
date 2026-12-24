@@ -24,4 +24,4 @@ argument-hint: "[compose|status|audit] [--profile p --industry i --scale S|M|L]"
 3. Phân loại bằng chứng: *đo được* / *suy luận* / *chưa biết* — không trình bày suy luận như đo được.
 
 ## Ghép lại khi khung cập nhật
-Chạy lại đúng lệnh `<XT> compose ... --out BLUEPRINT.md`: máy giữ trạng thái + ghi chú `— Kiểm/Bằng chứng/Miễn/Không áp dụng/Thiếu:` theo **ID**, mục mới vào ở `[ ]`. Đổi quy mô thì mục chuyển giữa hai file theo ID, giữ trạng thái. Xem `git diff BLUEPRINT.md BLUEPRINT-BACKLOG.md` trước khi commit.
+Chạy `<XT> compose --refresh` (đọc cấu hình từ `BLUEPRINT.md`; đổi quy mô thì thêm `--scale M`): máy giữ trạng thái + ghi chú `— Kiểm/Bằng chứng/Miễn/Không áp dụng/Thiếu:` theo **ID**, mục mới vào ở `[ ]`. Exit 1 nghĩa là chưa ghi gì vì có trạng thái sắp mất: đọc ID và cờ bị thiếu, sửa lệnh; chỉ thêm `--accept-drop` khi thật sự muốn bỏ các mục đó. Mục `— Cũ (rev …)` phải làm hoặc xin duyệt lại; `ghi chú cũ` không phải bằng chứng. Đổi quy mô thì mục chuyển giữa hai file theo ID, giữ trạng thái. Xem `git diff BLUEPRINT.md BLUEPRINT-BACKLOG.md` trước khi commit.

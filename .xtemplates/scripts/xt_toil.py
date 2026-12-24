@@ -15,6 +15,7 @@ import argparse
 import dataclasses
 import datetime
 import fnmatch
+import io
 import json
 import re
 import subprocess
@@ -51,11 +52,19 @@ class ToilError(Exception):
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    r = git_bytes(root, *args)
+    return subprocess.CompletedProcess(r.args, r.returncode, _text(r.stdout), _text(r.stderr))
+
+
+def _text(data: bytes) -> str:
+    return io.TextIOWrapper(io.BytesIO(data)).read()  # giải mã và xuống dòng như `text=True`
 
 
 def git_bytes(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise ToilError(f"git {args[0]} quá {exc.timeout:g} s") from exc
 
 
 def repo_root(start: Path) -> Path:
@@ -498,7 +507,7 @@ def classify(name: object, inp: object) -> str:
     """Tên ứng viên của một lần gọi tool, rỗng khi không thuộc ứng viên nào. Chỉ so mẫu, không giữ nội dung."""
     if not isinstance(inp, dict):
         return ""
-    if name == "Bash" and isinstance(inp.get("command"), str):
+    if name in xt_cost_ingest.SHELL_TOOLS and isinstance(inp.get("command"), str):
         return next((k for k, rx in CANDIDATES.items() if rx.search(inp["command"])), "")
     if name not in EDIT_TOOLS:
         return ""

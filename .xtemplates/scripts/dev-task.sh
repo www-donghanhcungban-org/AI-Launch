@@ -89,6 +89,11 @@ python_pin() { # phiên bản ghim trong .python-version: dòng đầu không r�
   printf '3.13'
 }
 
+case "$TASK" in -h|--help)
+  printf 'ví dụ:\n  scripts/dev-task.sh gate-fast\n  scripts/dev-task.sh require lint test\n\n'
+  sed -n '/^# Task hỗ trợ/,/^# Dùng:/p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0 ;;
+esac
 if [ -z "$TASK" ]; then
   log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
   exit 2
@@ -724,14 +729,25 @@ go_snapshot() { # $1=thư mục chụp (rỗng, đã tồn tại)
     i=$((i + 1)); cp -p -- "$ROOT/$f" "$1/$i" || return 1
   done <"$1/list"
 }
+# AUD-HAR-399: người có thể lưu GO-NO-GO đúng lúc formatter chạy — trước khi đè bản chụp lên, chép nội dung đang có vào
+# thư mục git (không phải repo git → thư mục tạm) để lấy lại được. In đường dẫn bản lưu; không có gì/lỗi → rỗng.
+go_keep_overwritten() { # $1=đường dẫn tương đối theo gốc dự án
+  local dir keep
+  [ -f "$ROOT/$1" ] || return 0
+  dir="$(cd "$ROOT" 2>/dev/null && git rev-parse --git-dir 2>/dev/null)" || dir=""
+  case "$dir" in "") dir="${TMPDIR:-/tmp}" ;; /* | [A-Za-z]:*) ;; *) dir="$ROOT/$dir" ;; esac
+  keep="$(mktemp "$dir/xt-go-overwritten.${1##*/}.$(date +%s).XXXXXX" 2>/dev/null)" || return 0
+  cp -- "$ROOT/$1" "$keep" 2>/dev/null && printf '%s' "$keep"
+}
 go_restore() { # $1=thư mục chụp
-  local i=0 frc=0 f
+  local i=0 frc=0 f kept
   while IFS= read -r -d '' f; do
     i=$((i + 1))
     if [ ! -f "$1/$i" ]; then frc=1; continue; fi
     if ! cmp -s -- "$1/$i" "$ROOT/$f" 2>/dev/null; then
+      kept="$(go_keep_overwritten "$f")"
       if cp -p -- "$1/$i" "$ROOT/$f"; then
-        log "$TASK: formatter đổi GO-NO-GO '$f' (chữ ký §5 là của người) → khôi phục bản trước"
+        log "$TASK: formatter đổi GO-NO-GO '$f' (chữ ký §5 là của người) → khôi phục bản trước${kept:+; bản bị đè lưu ở $kept}"
       else
         frc=1
       fi
@@ -878,7 +894,7 @@ case "$TASK" in
       if command -v uv >/dev/null 2>&1; then
         WANT="$(python_pin)"
         log "run [bootstrap]: uv python install $WANT"
-        uv python install "$WANT" || exit $?
+        UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-60}" uv python install "$WANT" || exit $?
         PY="$(uv python find "$WANT")" || exit $?
         py_floor_ok "$PY" || { log "bootstrap: uv trả '$PY' nhưng không đạt CPython ≥ 3.13"; exit 3; }
         py_final_ok "$PY" || log "bootstrap: '$PY' vẫn là bản tiền phát hành — ghim $WANT trong .python-version là bản chính thức?"

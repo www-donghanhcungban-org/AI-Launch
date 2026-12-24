@@ -28,9 +28,9 @@ function table(h, products) {
       h("td", null, exceptions(h, p)))))));
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const body = h("section", null);
-  main.replaceChildren(h("h1", null, "Registry sản phẩm"), body);
+  fill(main, h("h1", null, "Registry sản phẩm"), body);
 
   async function load() {
     loading(body);
@@ -41,7 +41,7 @@ export async function render(main, { api, h, loading, empty, error }) {
         if (d.errors.length) body.append(h("ul", null, d.errors.map((e) => h("li", null, e))));
         return;
       }
-      body.replaceChildren(
+      fill(body,
         h("p", null, "Khung " + (d.version || "không rõ VERSION") + " · " + d.products.length + " sản phẩm · lệch " + d.drift
           + " · ngoại lệ hết hạn " + d.expired),
         d.products.length ? table(h, d.products) : h("p", { class: "muted" }, "Chưa có sản phẩm."),

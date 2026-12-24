@@ -3,7 +3,7 @@
   "id": "web-api-ts",
   "title": "Web/API nghiệp vụ nhiều tenant — Node 24 + TypeScript + Postgres (RLS)",
   "owner": "chủ dự án",
-  "support_until": "2027-01-21",
+  "support_until": "2027-06-30",
   "compat": {
     "node": ">=24.11.0 <25",
     "pnpm": "12.16.1",
@@ -12,12 +12,42 @@
     "hosts": ["claude-code"]
   },
   "profiles": ["web-app", "api-service"],
-  "controls": ["QA-STRAT-024", "OPS-DEPLOY-001", "OPS-DEPLOY-005", "WF-ENV-006", "WF-REL-005", "BASE-GATE-014"],
+  "controls": ["QA-STRAT-024", "OPS-DEPLOY-001", "OPS-DEPLOY-005", "WF-ENV-006", "WF-REL-005", "BASE-GATE-014", "BE-AUTH-004", "DB-SEC-002", "DB-SEC-008"],
   "prototype": {
     "supported": true,
     "command": "pnpm prototype",
     "path": "starter/prototype"
   },
+  "first_run": [
+    {
+      "title": "Xem giao diện mẫu",
+      "run": [
+        "pnpm prototype"
+      ],
+      "url": "http://127.0.0.1:4173/",
+      "needs": "Node 24, pnpm 12.16.1, lần đầu có mạng"
+    },
+    {
+      "title": "Chạy bản dev có cơ sở dữ liệu",
+      "run": [
+        "pnpm install --frozen-lockfile",
+        "pnpm db:dev",
+        "pnpm dev"
+      ],
+      "url": "http://127.0.0.1:3000/",
+      "needs": "Docker Engine đang chạy, hoặc MIGRATION_DATABASE_URL trỏ tới PostgreSQL 17 có sẵn"
+    },
+    {
+      "title": "Chạy preview bằng Docker",
+      "run": [
+        "node scripts/build.ts",
+        "python3 .xtemplates/scripts/xt.py deploy run --env dev --json",
+        "node scripts/dev-preview.mjs credentials"
+      ],
+      "url": "http://127.0.0.1:4317/",
+      "needs": "Docker Engine cục bộ có Compose v2, CPython 3.13, cổng 4317 trống, lần đầu có mạng"
+    }
+  ],
   "xt_yaml": {
     "dev": "pnpm dev",
     "lint": "pnpm lint",
@@ -31,6 +61,7 @@
     "migrate": "pnpm migrate up",
     "release_artifacts": "dist/app.tgz",
     "deploy_envs": "dev",
+    "deploy_env_pass": "",
     "deploy_dev": "node scripts/dev-preview.mjs deploy",
     "smoke_dev": "node scripts/dev-preview.mjs smoke",
     "digest_dev": "node scripts/dev-preview.mjs digest",

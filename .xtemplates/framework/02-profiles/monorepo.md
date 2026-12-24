@@ -4,7 +4,7 @@ kind: profile
 slug: monorepo
 prefix: PRF-MONO
 modules: [04-standards/*, 05-architecture/*, 06-design-ux/*, 07-frontend/*, 08-backend/*, 09-database/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Monorepo nhiều thành phần (web + mobile + API)
@@ -49,8 +49,8 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**. Bản
 | Test | Vitest 5.0.4 workspace (`projects`) + Playwright 1.64.0 theo app | — | — |
 | Dead code | knip 6.41.0 (workspace mode) | — | — |
 | CI | GitHub Actions + affected (`turbo run --filter=...[origin/main]` / `nx affected --base=origin/main`) + `nrwl/nx-set-shas` | — | GitLab CI tương đương |
-| Node | 24 LTS, một `.nvmrc` + `packageManager` ở gốc | 24.22.3 | — |
-| Đa ngôn ngữ | Mỗi ngôn ngữ một workspace gốc (`go.work`, Cargo workspace, `uv` workspace) + task runner gốc gọi xuyên ngôn ngữ | Go 1.27.2; Rust 1.99.0; `uv` 0.13.0 | Bazel/Pants khi > hàng trăm package (chưa xác minh phiên bản) |
+| Node | LTS, một `.nvmrc` + `packageManager` ở gốc | Nhánh theo [`runtime-versions.json`](../runtime-versions.json) | — |
+| Đa ngôn ngữ | Mỗi ngôn ngữ một workspace gốc (`go.work`, Cargo workspace, `uv` workspace) + task runner gốc gọi xuyên ngôn ngữ | Go, Rust: nhánh theo [`runtime-versions.json`](../runtime-versions.json); `uv` 0.13.0 | Bazel/Pants khi > hàng trăm package (chưa xác minh phiên bản) |
 
 ## Checklist
 
@@ -60,7 +60,7 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**. Bản
 - [ ] `PRF-MONO-004` **MUST** Build graph khai báo tường minh (`turbo.json`/`project.json`): task `build` của package phụ thuộc `^build`; `inputs`/`outputs` đúng để cache không sai; biến môi trường ảnh hưởng build khai trong `env`/`globalEnv`. → Kiểm: `turbo run build --dry-run=json` cho đồ thị không vòng; test "cache hit sai": đổi env khai báo → cache miss.
 - [ ] `PRF-MONO-005` **MUST** CI chạy **theo phần bị ảnh hưởng** + phụ thuộc ngược (affected), dùng base là commit CI xanh gần nhất trên `main`; đổi lockfile/config gốc → coi mọi thứ bị ảnh hưởng. → Kiểm: workflow dùng `--filter=...[<base>]` hoặc `nx affected --base`; `fetch-depth: 0`; test PR chỉ đổi `apps/docs` không chạy test `apps/api`. · Nguồn: Nx affected docs
 - [ ] `PRF-MONO-006` **MUST** Một job gom `quality` làm **required check chất lượng** (lint/type/test/build/boundaries; ngoài ra chỉ `gitleaks`) để branch protection không lệch với tên job thay đổi. → Kiểm: ruleset `main` yêu cầu đúng job đó; job `quality` `needs` mọi job con. · Nguồn: catalog 13 §4b, 23 §2.5 — `research/2026-10-13-stored-catalog-extraction.md`
-- [ ] `PRF-MONO-007` **MUST** `CODEOWNERS` theo thư mục app/package (và cho chính file `CODEOWNERS`, `.github/workflows`, `packages/config`); "Require review from Code Owners" bật; owner là team, không cá nhân. → Kiểm: file ở `.github/CODEOWNERS`; API `rules/branches/main` có `required_review_thread`/code owner review; mọi thư mục `apps/*`, `packages/*` khớp ít nhất một dòng. · Nguồn: GitHub CODEOWNERS docs
+- [ ] `PRF-MONO-007` **MUST** `CODEOWNERS` theo thư mục app/package (và cho chính file `CODEOWNERS`, `.github/workflows`, `packages/config`); "Require review from Code Owners" bật; owner là team, không cá nhân. → Kiểm: file ở `.github/CODEOWNERS`; API `rules/branches/main` có luật `pull_request` với `require_code_owner_review: true`; mọi thư mục `apps/*`, `packages/*` khớp ít nhất một dòng. · Nguồn: GitHub CODEOWNERS docs
 - [ ] `PRF-MONO-008` **MUST** Versioning rõ: app triển khai (không publish) dùng SHA/ngày + changelog theo app; package publish dùng semver qua Changesets (hoặc release-please manifest), mỗi PR đổi package công khai có changeset. → Kiểm: `changeset status --since=origin/main` trong CI đỏ khi thiếu; package app có `"private": true`. · Nguồn: [`../10-workflow/release-and-versioning.md`](../10-workflow/release-and-versioning.md); [`library-sdk.md`](library-sdk.md) PRF-LIB-001
 - [ ] `PRF-MONO-009` **MUST** Hợp đồng giữa app (API ↔ web ↔ mobile) là package `contracts` **sinh từ một nguồn** (OpenAPI/schema → types/client), không viết tay hai nơi; đổi hợp đồng = PR đổi cả producer và consumer. → Kiểm: CI chạy generator và `git diff --exit-code` trên output; contract test giữa api và client. · Nguồn: [`../14-testing-quality/integration-and-contract.md`](../14-testing-quality/integration-and-contract.md)
 - [ ] `PRF-MONO-010` **MUST@M** Remote cache có **ký và xác minh artifact** (Turborepo `remoteCache.signature: true` + `TURBO_REMOTE_CACHE_SIGNATURE_KEY`; Nx tương đương) và token cache chỉ đọc cho PR từ fork. → Kiểm: `turbo.json` có `signature: true`; workflow PR fork không có secret ghi cache. · Nguồn: Turborepo remote caching docs

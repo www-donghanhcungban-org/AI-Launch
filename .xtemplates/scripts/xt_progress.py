@@ -79,7 +79,7 @@ def is_wait(tool: str, cmd: object, path: str | None, gate: bool) -> bool:
     """Lời gọi chờ việc nền: tool chờ, lệnh Bash chờ (không phải lệnh kiểm), đọc tệp trong thư mục tạm (output nền)."""
     if tool in WAIT_TOOLS:
         return True
-    if tool == "Bash":
+    if tool in ingest.SHELL_TOOLS:
         return not gate and isinstance(cmd, str) and bool(WAIT_RE.search(cmd))
     return tool == "Read" and path is not None and path.startswith(TEMP_DIRS)
 
@@ -103,7 +103,7 @@ def _text(content: object) -> str:
 
 def _norm_args(name: str, args: Doc) -> str:
     cmd = args.get("command")
-    if name == "Bash" and isinstance(cmd, str):
+    if name in ingest.SHELL_TOOLS and isinstance(cmd, str):
         return " ".join(cmd.split())
     kept = {k: v for k, v in args.items() if k not in DROP_ARGS}
     return json.dumps(kept, sort_keys=True, ensure_ascii=False, default=str)
@@ -115,7 +115,7 @@ def make_call(name: object, inp: object, error: bool, text: str) -> Call:
     tool = ingest._tool(name)
     args = inp if isinstance(inp, dict) else {}
     cmd = args.get("command")
-    gate = tool == "Bash" and isinstance(cmd, str) and bool(xt.TRIAGE_LOCAL_GATE_RE.search(cmd))
+    gate = tool in ingest.SHELL_TOOLS and isinstance(cmd, str) and bool(xt.TRIAGE_LOCAL_GATE_RE.search(cmd))
     raw = args.get("file_path", args.get("notebook_path"))
     path = raw if isinstance(raw, str) else None
     body = xt.EXIT_CODE_LINE_RE.sub("", text)
@@ -199,7 +199,7 @@ class Tracker:
         self.calls += 1
         if call.wait:  # chờ việc nền: không lặp, không đứng; lần gọi sau có thể thấy kết quả khác
             self.world += 1
-            self.reads.bash_n += 1 if call.tool == "Bash" else 0
+            self.reads.bash_n += 1 if call.tool in ingest.SHELL_TOOLS else 0
             self.now["repeat"] = 0
         else:
             prev = self.last.get(call.key)
@@ -227,7 +227,7 @@ class Tracker:
         self.now["same_failure"] = max((n for _, _, n in self.fails.values()), default=0)
 
     def _read(self, call: Call) -> None:
-        if call.tool == "Bash":
+        if call.tool in ingest.SHELL_TOOLS:
             self.reads.bash_n += 1
         elif call.path is None:
             return

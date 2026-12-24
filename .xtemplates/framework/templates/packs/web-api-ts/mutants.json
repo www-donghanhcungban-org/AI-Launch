@@ -57,6 +57,182 @@
       "find": "    .where(\"note_requests.user_id\", \"=\", who.userId)\n",
       "replace": "",
       "expect_fail": "gửi lại sau mất phản hồi chỉ tạo một ghi chú đúng phạm vi"
+    },
+    {
+      "id": "logout-keeps-session",
+      "why": "đăng xuất không khớp phiên nào — token cũ còn dùng được tới khi hết hạn",
+      "file": "src/auth.ts",
+      "find": "    .where(\"token_hash\", \"=\", tokenHash(token))\n    .returning(\"user_id\")",
+      "replace": "    .where(\"token_hash\", \"=\", token)\n    .returning(\"user_id\")",
+      "expect_fail": "huỷ phiên ở máy chủ: token cũ nhận 401 ngay"
+    },
+    {
+      "id": "logout-everywhere",
+      "why": "đăng xuất xoá mọi phiên của tài khoản thay vì đúng phiên của người gọi",
+      "file": "src/auth.ts",
+      "find": "    .where(\"token_hash\", \"=\", tokenHash(token))\n    .returning(\"user_id\")",
+      "replace": "    .where(\"user_id\", \"in\", (eb) =>\n      eb.selectFrom(\"sessions as s\").select(\"s.user_id\").where(\"s.token_hash\", \"=\", tokenHash(token)),\n    )\n    .returning(\"user_id\")",
+      "expect_fail": "chỉ huỷ phiên của người gọi"
+    },
+    {
+      "id": "audit-ref-unkeyed",
+      "why": "mã tham chiếu trong log không dùng khoá — dò ngược được từ một danh sách email",
+      "file": "src/login-limit.ts",
+      "find": "createHmac(\"sha256\", key).update(email)",
+      "replace": "createHmac(\"sha256\", \"\").update(email)",
+      "expect_fail": "mã tham chiếu cần khoá"
+    },
+    {
+      "id": "audit-raw-header",
+      "why": "log chép nguyên văn user-agent — người gửi đưa được email hay dữ liệu giả vào nhật ký",
+      "file": "src/audit.ts",
+      "find": "user_agent: clientName(req.headers[\"user-agent\"]),",
+      "replace": "user_agent: req.headers[\"user-agent\"],",
+      "expect_fail": "người gửi không chèn được dòng log hay dữ liệu lạ"
+    },
+    {
+      "id": "login-limit-off",
+      "why": "đếm nhưng không chặn — dò mật khẩu không giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "allowed: row.attempts <= max,",
+      "replace": "allowed: true,",
+      "expect_fail": "quá số lần thì 429 kèm retry-after"
+    },
+    {
+      "id": "login-limit-race",
+      "why": "bộ đếm đọc từ snapshot thay vì hàng đang khoá — gửi song song lách được giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "least(a.attempts, ${max}) + 1",
+      "replace": "coalesce((SELECT l.attempts FROM login_attempts l WHERE l.account_ref = ${ref}), 0) + 1",
+      "expect_fail": "gửi song song không lách được giới hạn"
+    },
+    {
+      "id": "login-lock-extends",
+      "why": "lần thử bị từ chối kéo dài khoá — kẻ tấn công khoá được tài khoản vĩnh viễn",
+      "file": "src/login-limit.ts",
+      "find": "a.attempts + 1 = ${max}",
+      "replace": "a.attempts + 1 >= ${max}",
+      "expect_fail": "khoá có hạn: bị từ chối thêm không kéo dài khoá"
+    },
+    {
+      "id": "login-limit-reveals-account",
+      "why": "email không có thật không bao giờ bị khoá — 429 cho biết tài khoản nào tồn tại",
+      "file": "src/auth.ts",
+      "find": "  if (!user || !ok) {\n",
+      "replace": "  if (!user) await clearAttempts(db, ref);\n  if (!user || !ok) {\n",
+      "expect_fail": "email không có tài khoản nhận đúng chuỗi phản hồi như email có thật"
+    },
+    {
+      "id": "app-role-bypass-rls",
+      "why": "tài khoản ứng dụng có BYPASSRLS — RLS không còn tác dụng",
+      "file": "src/roles.ts",
+      "find": "NOREPLICATION NOBYPASSRLS",
+      "replace": "NOREPLICATION BYPASSRLS",
+      "expect_fail": "không phải superuser, không vượt RLS, không sở hữu bảng nào"
+    },
+    {
+      "id": "app-role-inherits-data",
+      "why": "tài khoản ứng dụng kế thừa sẵn quyền trên dữ liệu theo tenant — quên withTenant không còn bị từ chối quyền",
+      "file": "src/migrations/0007_app_runtime.ts",
+      "find": "WITH INHERIT FALSE, SET TRUE",
+      "replace": "WITH INHERIT TRUE, SET TRUE",
+      "expect_fail": "chỉ có đúng các quyền luồng đăng nhập cần"
+    },
+    {
+      "id": "start-as-owner",
+      "why": "server chạy được bằng tài khoản quản trị — cấu hình sai không ai biết",
+      "file": "src/server.ts",
+      "find": "  if (unsafe) {\n",
+      "replace": "  if (unsafe && process.env.NEVER) {\n",
+      "expect_fail": "server từ chối khởi động bằng tài khoản quản trị"
+    },
+    {
+      "id": "serve-as-owner",
+      "why": "không kiểm lại tài khoản trước /v1 — database chưa nối được lúc khởi động thì server chạy bằng tài khoản quản trị",
+      "file": "src/server.ts",
+      "find": "      await vet();\n",
+      "replace": "",
+      "expect_fail": "server mở cổng khi chưa nối được database vẫn không phục vụ /v1"
+    },
+    {
+      "id": "app-role-takes-owner",
+      "why": "tư cách chỉ có ADMIN cũng bị coi là tài khoản ứng dụng, bỏ kiểm quyền — lệnh đổi mật khẩu của tài khoản migration",
+      "file": "src/roles.ts",
+      "find": "me.rolname <> session_user AND NOT ${HAZARD} AND EXISTS (\n      SELECT FROM pg_auth_members m\n      WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole AND (m.inherit_option OR m.set_option)",
+      "replace": "NOT me.rolsuper AND EXISTS (\n      SELECT FROM pg_auth_members m\n      WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole",
+      "expect_fail": "không đặt lại mật khẩu của tài khoản migration"
+    },
+    {
+      "id": "login-time-reveals-account",
+      "why": "email không có thật bỏ qua bước băm — thời gian trả lời cho biết tài khoản nào tồn tại",
+      "file": "src/auth.ts",
+      "find": "user?.password_hash ?? DUMMY",
+      "replace": "user?.password_hash ?? \"\"",
+      "expect_fail": "email không có tài khoản tốn đúng lượng băm mật khẩu như email có thật"
+    },
+    {
+      "id": "login-device-ignored",
+      "why": "thiết bị quen dùng chung bộ đếm với người lạ — người lạ giữ được chủ tài khoản ở ngoài",
+      "file": "src/auth.ts",
+      "find": "const counter = own ?? ref;",
+      "replace": "const counter = ref;",
+      "expect_fail": "người lạ giữ khoá tài khoản thì thiết bị đã từng đăng nhập vẫn vào được"
+    },
+    {
+      "id": "login-device-forged",
+      "why": "không so chữ ký của mã thiết bị — mỗi mã tự chế cho thêm một bộ đếm, dò mật khẩu không giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "if (!timingSafeEqual(",
+      "replace": "if (id === \"\" && !timingSafeEqual(",
+      "expect_fail": "mã thiết bị giả, của tài khoản khác hoặc sai kiểu không cho thêm lượt đoán"
+    },
+    {
+      "id": "login-device-outlives-password",
+      "why": "mã thiết bị không gắn với mật khẩu — người từng biết mật khẩu gom sẵn mã rồi dò không giới hạn sau khi chủ đổi mật khẩu",
+      "file": "src/login-limit.ts",
+      "find": "\\0${id}\\0${passwordHash}`",
+      "replace": "\\0${id}\\0${passwordHash && 0}`",
+      "expect_fail": "đổi mật khẩu thì mọi mã thiết bị đã phát hết hiệu lực"
+    },
+    {
+      "id": "login-outlives-password",
+      "why": "không xem mật khẩu còn hiệu lực khi mở phiên — đăng nhập đang chạy dở lúc đổi mật khẩu vẫn nhận phiên 12 giờ",
+      "file": "src/auth.ts",
+      "find": "          .where(\"id\", \"=\", user.id)\n          .where(\"password_hash\", \"=\", user.password_hash),\n",
+      "replace": "          .where(\"id\", \"=\", user.id),\n",
+      "expect_fail": "mật khẩu đổi sau khi đã đọc chuỗi băm cũ thì không mở phiên"
+    },
+    {
+      "id": "app-role-lost-grants",
+      "why": "không kiểm quyền của vai trò nhóm — bản khôi phục mất quyền vẫn được báo là sẵn sàng",
+      "file": "src/roles.ts",
+      "find": "  await requireGrants(tx);\n",
+      "replace": "",
+      "expect_fail": "bản khôi phục mất quyền: báo lỗi thay vì nói đã sẵn sàng"
+    },
+    {
+      "id": "app-role-of-other-database",
+      "why": "không xem tài khoản thuộc database nào — lệnh đổi mật khẩu của môi trường khác trên cùng cụm",
+      "file": "src/roles.ts",
+      "find": "  if (old?.elsewhere) {\n",
+      "replace": "  if (old?.elsewhere === \"\") {\n",
+      "expect_fail": "không đổi mật khẩu của tài khoản đang thuộc database khác"
+    },
+    {
+      "id": "database-open-to-cluster",
+      "why": "không thu hồi quyền nối của PUBLIC — tài khoản ứng dụng của dự án khác trên cùng cụm đọc được users và tự ghi phiên",
+      "file": "src/roles.ts",
+      "find": "  await sql.raw(close).execute(tx);\n",
+      "replace": "",
+      "expect_fail": "tài khoản ứng dụng của dự án khác trên cùng cụm không nối vào được"
+    },
+    {
+      "id": "database-close-cuts-users",
+      "why": "khoá database mà không xem ai đang dùng — sao lưu hay giám sát mất kết nối sau một lần triển khai",
+      "file": "src/roles.ts",
+      "find": "    inUse,\n  ].filter(Boolean);",
+      "replace": "  ].filter(Boolean);",
+      "expect_fail": "tài khoản lạ đang dùng database thì không cắt"
     }
   ]
 }

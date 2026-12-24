@@ -141,8 +141,9 @@ def read(core: ModuleType, base: Path) -> Doc:
 
 
 def update(core: ModuleType, base: Path, fn: Callable[[Doc], Doc]) -> Doc:
-    """Đọc–sửa–ghi trong khoá `state.lock` như sổ giai đoạn; sổ mới phải hợp lệ; thư mục cha symlink → từ chối."""
-    links = [q.as_posix() for q in PurePosixPath(LEDGER).parents if q != PurePosixPath(".") and (base / q).is_symlink()]
+    """Đọc–sửa–ghi trong khoá `state.lock` như sổ giai đoạn; sổ mới phải hợp lệ; sổ hay thư mục cha symlink → từ chối."""
+    chain = (PurePosixPath(LEDGER), *PurePosixPath(LEDGER).parents)
+    links = [q.as_posix() for q in chain if q != PurePosixPath(".") and (base / q).is_symlink()]
     if links:
         raise DesignError(f"{links[-1]} là symlink — không ghi sổ thiết kế xuyên liên kết ra ngoài dự án")
     with core._state_lock(base):

@@ -1,0 +1,18 @@
+{
+  "note": "Nhà duy nhất của số nhánh runtime (BASE-DEP-003). recommended=true: chọn cho dự án mới, ghim bản vá mới nhất của nhánh. recommended=false: còn được hỗ trợ, giữ cho dự án đang chạy; nhánh khác còn được hỗ trợ vẫn hợp lệ. eol=null: nguồn chưa công bố ngày hết hỗ trợ.",
+  "runtimes": [
+    {"product": "nodejs", "name": "Node.js", "branch": "26", "eol": "2029-04-30", "recommended": true, "source": "https://endoflife.date/api/nodejs.json", "checked": "2026-12-23"},
+    {"product": "nodejs", "name": "Node.js", "branch": "24", "eol": "2028-04-30", "recommended": true, "source": "https://endoflife.date/api/nodejs.json", "checked": "2026-12-23"},
+    {"product": "nodejs", "name": "Node.js", "branch": "22", "eol": "2027-04-30", "recommended": false, "source": "https://endoflife.date/api/nodejs.json", "checked": "2026-12-23"},
+    {"product": "python", "name": "Python", "branch": "3.15", "eol": "2031-10-31", "recommended": true, "source": "https://endoflife.date/api/python.json", "checked": "2026-12-23"},
+    {"product": "python", "name": "Python", "branch": "3.14", "eol": "2030-10-31", "recommended": true, "source": "https://endoflife.date/api/python.json", "checked": "2026-12-23"},
+    {"product": "python", "name": "Python", "branch": "3.13", "eol": "2029-10-31", "recommended": false, "source": "https://endoflife.date/api/python.json", "checked": "2026-12-23"},
+    {"product": "go", "name": "Go", "branch": "1.27", "eol": null, "recommended": true, "source": "https://endoflife.date/api/go.json", "checked": "2026-12-23"},
+    {"product": "go", "name": "Go", "branch": "1.26", "eol": null, "recommended": true, "source": "https://endoflife.date/api/go.json", "checked": "2026-12-23"},
+    {"product": "dotnet", "name": ".NET", "branch": "10", "eol": "2028-11-14", "recommended": true, "source": "https://endoflife.date/api/dotnet.json", "checked": "2026-12-23"},
+    {"product": "dotnet", "name": ".NET", "branch": "11", "eol": "2028-11-14", "recommended": false, "source": "https://endoflife.date/api/dotnet.json", "checked": "2026-12-23"},
+    {"product": "eclipse-temurin", "name": "Java (Eclipse Temurin)", "branch": "25", "eol": "2033-09-30", "recommended": true, "source": "https://endoflife.date/api/eclipse-temurin.json", "checked": "2026-12-23"},
+    {"product": "eclipse-temurin", "name": "Java (Eclipse Temurin)", "branch": "21", "eol": "2031-09-30", "recommended": true, "source": "https://endoflife.date/api/eclipse-temurin.json", "checked": "2026-12-23"},
+    {"product": "rust", "name": "Rust", "branch": "1.100", "eol": null, "recommended": true, "source": "https://endoflife.date/api/rust.json", "checked": "2026-12-23"}
+  ]
+}

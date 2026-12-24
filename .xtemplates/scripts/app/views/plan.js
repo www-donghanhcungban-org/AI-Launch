@@ -26,11 +26,11 @@ function warnings(h, d) {
   return out.length ? h("div", { class: "state error", role: "alert" }, h("ul", null, out.map((x) => h("li", null, x)))) : null;
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const picker = h("select", { id: "plan-pick" });
   const stateSel = h("select", { id: "plan-state" }, h("option", { value: "" }, "Mọi trạng thái"), ...Object.entries(STATES).map(([k, v]) => h("option", { value: k }, v)));
   const body = h("div", null);
-  main.replaceChildren(
+  fill(main,
     h("h1", null, "Kế hoạch và phân chia việc"),
     h("div", { class: "toolbar" }, h("label", { for: "plan-pick" }, "PLAN ", picker), h("label", { for: "plan-state" }, "Trạng thái ", stateSel)),
     body,
@@ -49,7 +49,7 @@ export async function render(main, { api, h, loading, empty, error }) {
           h("thead", null, h("tr", null, ...["ID", "Trạng thái", "Đợt", "Tầng", "Việc", "Gate"].map((x) => h("th", null, x)))),
           h("tbody", null, rows)))] : [];
       });
-      body.replaceChildren(
+      fill(body,
         h("p", null, "Chia đợt: ", h("code", null, "python3 scripts/xt.py plan waves --plan " + d.path)),
         h("p", null, d.waves.length + " đợt · " + d.waves.map((w) => "Đợt " + w.wave + ": " + w.tasks.map((t) => t.id).join(" · ")).join(" | ")),
         warnings(h, d),
@@ -65,9 +65,9 @@ export async function render(main, { api, h, loading, empty, error }) {
   stateSel.addEventListener("change", show);
   try {
     const p = await api("/api/plans");
-    picker.replaceChildren(...p.plans.map((x) => h("option", { value: x.path, selected: x.active }, x.path + " (" + x.open + " mở)")));
+    fill(picker, ...p.plans.map((x) => h("option", { value: x.path, selected: x.active }, x.path + " (" + x.open + " mở)")));
   } catch (e) {
-    return error(body, e, () => render(main, { api, h, loading, empty, error }));
+    return error(body, e, () => render(main, { api, h, fill, loading, empty, error }));
   }
   await show();
 }

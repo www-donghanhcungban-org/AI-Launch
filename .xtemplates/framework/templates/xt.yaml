@@ -89,7 +89,7 @@ preview: "" # cách chạy thử bản trình người duyệt (`xt.py stage sub
 preview_smoke: "" # Gate bản trình: `stage submit` chạy (qua guard), exit ≠ 0 → không trình (D-247); vd npm run build && npx playwright test smoke
 # stage_approval_max: 2 # Trần mặc định 1. Mức 2/3 cần nghiệm thu đã khoá và receipt dev.
 stage_approval: agent # agent tự nghiệm thu giai đoạn (`stage approve` bản trình còn nguyên — ADR-0069, chủ dự án 2026-11-04); human = chỉ người ngoài phiên agent (ADR-0058). Có hiệu lực khi cả cây lẫn bản đã commit ở nhánh chính khai
-claude_min_version: "" # doctor cảnh báo khi Claude Code thấp hơn (LOOP-HARNESS-026)
+claude_min_version: "" # install.py điền mức hook của khung cần khi trống; doctor cảnh báo khi thiếu hoặc Claude Code thấp hơn (LOOP-HARNESS-026)
 ai_attribution: "" # forbid = guard chặn commit/PR ghi tên model hay URL phiên AI (LOOP-HARNESS-027)
 tmp_prefix: "" # `xt.py tmp-clean` chỉ dọn <thư mục tạm>/<tiền tố>* của dự án này (vd xw-); trống ở dự án đích (có .xtemplates/) = `tmp-clean` từ chối (exit 2) — `xt-` là tiền tố của chính khung, khai riêng của dự án (D-729, AUD-HAR-725)
 pr_title_check: "" # off = không đòi tiêu đề PR `<type>(scope): mô tả` ≤ 100 ký tự

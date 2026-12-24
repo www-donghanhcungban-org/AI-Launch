@@ -143,6 +143,12 @@ def _invalid(wait: Any, st: Doc) -> str:
     return f"đã cho dừng chờ {used}/{cap} lần trong vòng" if used >= cap else ""
 
 
+def status_notes(st: Doc) -> list[str]:
+    """Dòng phụ của `loop status`; khoá không còn hiệu lực thì không in (AUD-HAR-643)."""
+    w = st.get("wait")
+    return [] if not isinstance(w, dict) or _invalid(w, st) else [f"chờ việc nền tới {w['until']}: {w.get('reason')}"]
+
+
 def grant(core: ModuleType, base: Path) -> bool:
     """Stop hook, verdict `continue`/`verify`: True → cho dừng, không tăng `iterations`, đếm `waits_granted`. Khoá hết
     hiệu lực → xoá, False (hook chặn như cũ). Lỗi khoá/I/O → False: đường chặn thường tự fail-open. Không xét

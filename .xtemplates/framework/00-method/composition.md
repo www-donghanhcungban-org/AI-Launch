@@ -1,7 +1,7 @@
 ---
 title: Ghép blueprint cho một dự án
 kind: method
-updated: 2026-11-19
+updated: 2026-12-23
 ---
 
 # Ghép blueprint cho một dự án
@@ -39,6 +39,9 @@ python3 .xtemplates/scripts/xt.py list industries
 # Ghép blueprint: web app cho thương mại điện tử, quy mô production
 python3 .xtemplates/scripts/xt.py compose --profile web-app --industry ecommerce --scale M --out BLUEPRINT.md
 
+# Ghép lại bằng đúng cấu hình đang ghi trong BLUEPRINT.md; cờ truyền kèm thì thắng (vd lên quy mô: --refresh --scale M)
+python3 .xtemplates/scripts/xt.py compose --refresh
+
 # Theo dõi tiến độ; --strict trả exit 1 nếu còn MUST chưa đạt; --run chạy lại lệnh `— Kiểm:` của mục đã tick (cổng phát hành)
 python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run
 ```
@@ -53,15 +56,28 @@ python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run
    này để reviewer soát. Mục còn thiếu có thể ghi `— Thiếu: <việc cần làm>`. Ghi bằng chứng ở PR tương ứng.
 3. **Miễn trừ có lý do**: mục không áp dụng → `[~]` kèm `— Không áp dụng: <điều kiện>` (vd "không có thanh toán"); mục có áp dụng mà bỏ/hoãn → `— Miễn: <lý do>`, ở mức MUST thêm `Duyệt: "<lời chủ dự án>" <ngày>` hoặc link (`LOOP-STOP-024`). Máy chặn miễn
    trừ thiếu lý do, và mục ghi **cả hai** nghĩa (`Không áp dụng` lẫn `Miễn`) ở mọi mức (T-2511).
+   Miễn trừ có ngày xét lại ghi đủ: `— Miễn: <lý do> · Duyệt: "<lời chủ dự án>" <ngày> · Hạn: YYYY-MM-DD` (ADR-0183). Hiện
+   chưa máy nào kiểm `Hạn`.
 4. **Không sửa chữ của mục** trong blueprint dự án; muốn đổi yêu cầu → sửa khung (PR vào X-Templates) rồi ghép lại.
-5. **Ghép lại khi khung cập nhật**: chạy lại đúng lệnh `compose ... --out BLUEPRINT.md`. Khi file đã có, máy giữ ô trạng thái
-   và ghi chú cuối dòng (`— Kiểm:` / `— Bằng chứng:` / `— Miễn:` / `— Thiếu:`) theo **ID**; mục mới vào ở `[ ]`, mục đã bỏ khỏi khung biến mất.
-   Xem diff trước khi commit.
+5. **Ghép lại khi khung cập nhật**: chạy `compose --refresh`. Lệnh đọc hồ sơ, ngành, module thêm, quy mô, feature,
+   `include_may` và kiểu một hay hai tệp từ bản đang có, nên không cần nhớ cờ. Máy giữ ô trạng thái và ghi chú cuối dòng
+   theo **ID**; mục mới vào ở `[ ]`; mục đã bỏ hẳn khỏi khung chuyển xuống phần "Mục riêng của dự án". Xem diff trước khi commit.
+   - **Không mất trạng thái im lặng** (ADR-0183): nếu có mục đã đánh dấu hoặc có ghi chú mà bản mới không còn chứa, hoặc
+     cặp tệp cũ thiếu một tệp, lệnh **không ghi gì**, nêu ID và lý do, rồi thoát 1. Muốn bỏ thật thì thêm `--accept-drop`.
+   - **Khung đổi chữ yêu cầu**: mục về `[ ]` kèm `— Cũ (rev …, trước đó [x|~]) · ghi chú cũ: …`. Lời duyệt và bằng chứng cũ còn
+     để đọc (`Miễn (cũ):`, `Duyệt (cũ):`, `Kiểm (cũ):`), nhưng máy không tính là đã miễn hay đã đạt. Làm hoặc xin duyệt lại theo chữ mới.
+   - `--out` trỏ tệp có sẵn không phải blueprint thì lệnh thoát 2; không cờ nào vượt qua được.
+   - Hai tệp được ghi như một khối. Tệp bị sửa đúng lúc đang ghép, hay tiến trình khác đang ghép quá lâu, thì lệnh thoát 2 và
+     không ghi gì: chạy lại. Lần trước chết giữa chừng thì chỉ cần chạy lại `compose --refresh`; `blueprint-status --strict`
+     đỏ cho tới khi cặp tệp khớp lại.
 6. **Hai file** (ADR-0012 của repo khung): `--out BLUEPRINT.md` ghi `BLUEPRINT.md` chỉ chứa MUST ở quy mô đã chọn và
    `BLUEPRINT-BACKLOG.md` chứa SHOULD/MAY. Agent đọc file chính mỗi vòng; backlog không chặn "xong", làm khi còn ngân
    sách. `blueprint-status` đọc cả hai (frontmatter `backlog:`); đổi quy mô thì ghép lại, mục chuyển file theo ID và giữ
-   trạng thái. Cần một file như trước: `--full`. Khi ghép lại, chỉ mang trạng thái từ backlog theo tên quy ước còn được
-   khai ở frontmatter. Sau `--full`, trạng thái nằm ở file chính và backlog cũ có thể được giữ trên đĩa.
+   trạng thái. Cần một file như trước: `--full`. Khi ghép lại, máy mang trạng thái từ backlog theo tên quy ước mà
+   tệp chính còn khai; backlog khác tên hoặc không được khai mà còn giữ trạng thái riêng thì lệnh dừng. Sau `--full`, trạng thái nằm ở file chính và backlog cũ có thể được giữ trên đĩa.
+7. **Định dạng 2** (ADR-0183 của repo khung): frontmatter ghi đủ đầu vào của lần ghép (`framework`, `include_may`, `layout`,
+   `compose_id`…). Backlog chia ba phần: `Bắt buộc khi lên M`, `Bắt buộc khi lên L`, `Tuỳ chọn`. Hai phần đầu là việc sẽ
+   chặn phát hành khi lên quy mô đó. Tệp ghép bằng bản khung cũ vẫn đọc được; lần ghép kế ghi ra định dạng 2.
 
 ## Chọn quy mô
 
@@ -76,7 +92,7 @@ khi sắp phát hành cho họ.
 | Đang xây hoặc thử nghiệm, chưa lưu dữ liệu thật? | S |
 
 `compose` không `--scale` giữ quy mô của blueprint đã ghép ở `--out`, chưa có thì S (có bản mà quy mô không đọc được → lỗi, truyền `--scale`). Lên quy mô ở ranh giới pha: `/complete` bước 1
-ghép lại `--scale M` (hoặc L) trước khi phát hành cho người dùng thật — MUST của quy mô đó vào PLAN-harden, trước
+ghép lại `compose --refresh --scale M` (hoặc L) trước khi phát hành cho người dùng thật — MUST của quy mô đó vào PLAN-harden, trước
 `release-check`.
 
 Quy mô quyết định khối lượng: blueprint `web-app` 70 MUST ở S, 473 ở M, 1.146 ở L (đo 2026-10-19). Chọn đúng quy mô quan trọng hơn chọn đủ module. Quy mô cũng quyết định cỡ file agent đọc: `web-app` + `ecommerce` có `BLUEPRINT.md` 41 KB ở S, 229 KB ở M, 483 KB ở L; bản một file (`--full`) ~690 KB ở cả ba (đo 2026-10-16).

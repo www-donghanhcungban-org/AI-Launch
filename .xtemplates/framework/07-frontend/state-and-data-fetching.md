@@ -3,7 +3,7 @@ title: State, data fetching, cache phía client, đồng bộ server
 kind: module
 prefix: FE-STATE
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-10-14
+updated: 2026-12-24
 ---
 
 # State, data fetching, cache phía client, đồng bộ server
@@ -54,7 +54,7 @@ reconnect; `gcTime` 5 phút; retry 3 lần với backoff; structural sharing. Đ
 - [ ] `FE-STATE-010` **SHOULD** `staleTime` đặt theo loại dữ liệu (tham chiếu: phút/giờ; giao dịch: ngắn), không giữ mặc định 0 cho mọi query. → Kiểm: `QueryClient` có `defaultOptions.queries.staleTime` và ghi chú; review query nóng có override. · Nguồn: TanStack Query Important Defaults
 - [ ] `FE-STATE-011` **SHOULD** Dữ liệu suy ra không lưu trong state; tính bằng `useMemo`/computed/selector. → Kiểm: review store: không trường `total` tính được từ `items`; test selector.
 - [ ] `FE-STATE-012` **SHOULD** Store toàn cục có ≤ một vài slice rõ tên; mỗi slice có test; không đặt server data vào store. → Kiểm: grep `setItems(data)` sau `useQuery` = 0; số slice liệt kê trong `docs/STATE.md`.
-- [ ] `FE-STATE-013` **SHOULD** Danh sách dài dùng phân trang/infinite query có `getNextPageParam` và virtualization khi > vài trăm hàng. → Kiểm: E2E cuộn danh sách 1 000 mục không > N node DOM (ngưỡng dự án); Lighthouse `dom-size` không cảnh báo.
+- [ ] `FE-STATE-013` **SHOULD** Danh sách dài dùng phân trang/infinite query có `getNextPageParam` và virtualization khi > vài trăm hàng. → Kiểm: E2E cuộn danh sách 1 000 mục không > N node DOM (ngưỡng dự án); Lighthouse insight `dom-size-insight` không cảnh báo.
 - [ ] `FE-STATE-014` **SHOULD** Offline/mất mạng: query dùng cache cũ + chỉ báo; mutation xếp hàng hoặc báo rõ; `networkMode` cấu hình có chủ đích. → Kiểm: Playwright `setOffline(true)` → không lỗi lạ; khôi phục mạng → tự refetch (`refetchOnReconnect`).
 - [ ] `FE-STATE-015` **SHOULD** Realtime cập nhật cache query (`setQueryData`/invalidate theo sự kiện) thay vì duy trì bản sao riêng. → Kiểm: review handler WebSocket gọi `queryClient`; test sự kiện → UI cập nhật.
 - [ ] `FE-STATE-016` **SHOULD** Prefetch dữ liệu cho route kế tiếp (hover/viewport) và dehydrate từ server vào client (SSR) để tránh fetch kép. → Kiểm: E2E lần render đầu không có request trùng dữ liệu đã có trong HTML; `HydrationBoundary`/tương đương dùng.
@@ -86,7 +86,7 @@ reconnect; `gcTime` 5 phút; retry 3 lần với backoff; structural sharing. Đ
 | Playwright 1.64.0 (Apache-2.0) | `setOffline`, abort khi điều hướng, không reload sau mutation | CI E2E | xanh |
 | Grep | `rg -n "useEffect[\s\S]{0,200}fetch\(" src/components` · `rg -n "localStorage.setItem" src` đối chiếu danh sách | pre-commit | 0 / khớp danh sách |
 | Bundle analyzer + size-limit 14.2.0 | devtools không trong production | CI | không có chunk devtools |
-| Lighthouse 13.5.0 | `dom-size`, INP proxy (TBT) | CI | không cảnh báo |
+| Lighthouse 13.9.0 | `dom-size-insight`, INP proxy (TBT) | CI | không cảnh báo |
 
 ## Nguồn
 

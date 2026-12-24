@@ -21,9 +21,24 @@ EXIT_RE = re.compile(r"\b(?:exit(?:[ _-]?(?:code|status))?|rc|mã thoát)\b\W{0,
 EXECUTORS = {"executor", "executor-deep"}
 
 
+def open_regular(path):
+    """Mở transcript để đọc mà không treo: FIFO/thiết bị/thư mục/không mở được → None (FIFO không bên ghi làm treo)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    except (OSError, ValueError):
+        return None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        return None
+    return os.fdopen(fd, encoding="utf-8", errors="replace")
+
+
 def transcript_text(path):
     text = ""
-    with open(path, encoding="utf-8") as fh:
+    fh = open_regular(path)
+    if fh is None:
+        return text
+    with fh:
         for line in fh:
             try:
                 e = json.loads(line)
@@ -54,14 +69,10 @@ def handback_stale(rec, path):
     tid = tid if isinstance(tid, str) and tid else None
     if tid is None and (isinstance(saved, bool) or not isinstance(saved, (int, float))):
         return False
-    try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
-    except (OSError, ValueError):
+    fh = open_regular(path)
+    if fh is None:
         return False
-    if not stat.S_ISREG(os.fstat(fd).st_mode):  # FIFO/thiết bị/thư mục: không đọc (FIFO không bên ghi làm treo)
-        os.close(fd)
-        return False
-    with os.fdopen(fd, encoding="utf-8", errors="replace") as fh:
+    with fh:
         seen = False
         for line in fh:
             try:

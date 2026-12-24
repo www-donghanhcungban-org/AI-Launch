@@ -3,7 +3,7 @@ title: Đặc tả: user story, Given/When/Then, ca biên, hợp đồng API, tr
 kind: module
 prefix: PM-SPEC
 applies_to: [all]
-updated: 2026-10-15
+updated: 2026-12-23
 ---
 
 # Đặc tả: user story, Given/When/Then, ca biên, hợp đồng API, truy vết
@@ -61,7 +61,7 @@ updated: 2026-10-15
 - [ ] `PM-SPEC-017` **MAY** Scenario viết bằng Gherkin thật và chạy bằng công cụ BDD (Cucumber, pytest-bdd, godog) để spec và test là một file. → Kiểm: `features/*.feature` chạy trong CI.
 - [ ] `PM-SPEC-018` **MAY** Spec kèm sơ đồ sequence/state (Mermaid trong Markdown) cho luồng nhiều thành phần. → Kiểm: khối ```` ```mermaid ```` render được.
 - [ ] `PM-SPEC-019` **MAY** Spec cho tính năng dùng AI ghi rõ đầu vào không tin cậy, hành vi khi model trả sai, và tiêu chí eval; chi tiết ở [`../13-ai-engineering/evaluation.md`](../13-ai-engineering/evaluation.md). → Kiểm: mục "Hành vi AI" trong spec.
-- [ ] `PM-SPEC-020` **MUST** Spec hở (điểm không nói, nhiều cách hiểu, mâu thuẫn với code/spec khác) → ghi vào "Câu hỏi mở" kèm quyết định: `D-NNN` của phiên chính theo tiêu chí chất lượng cuối ([`LOOP-STOP-018`](../11-autonomous-loop/stop-points-and-escalation.md)) hoặc câu trả lời của người; không lấp ngầm, subagent không tự chọn. → Kiểm: mỗi câu hỏi mở đã đóng có "Đã quyết: D-NNN" hoặc tên người + ngày, `D-NNN` có trong `docs/autopilot/DECISIONS.md`. · Nguồn: catalog 23 §2.3, ADR-0008
+- [ ] `PM-SPEC-020` **MUST** Spec hở (điểm không nói, nhiều cách hiểu, mâu thuẫn với code/spec khác) → ghi vào "Câu hỏi mở" kèm quyết định: `D-NNN` của phiên chính theo tiêu chí chất lượng cuối ([`LOOP-STOP-018`](../11-autonomous-loop/stop-points-and-escalation.md)) hoặc câu trả lời của người; không lấp ngầm, subagent không tự chọn. → Kiểm: mỗi câu hỏi mở đã đóng có "Đã quyết: D-NNN" hoặc tên người + ngày, `D-NNN` có trong `docs/autopilot/DECISIONS.md` hoặc bản tháng `DECISIONS-YYYY-MM.md`. · Nguồn: catalog 23 §2.3, ADR-0008
 
 ## Bẫy thường gặp
 

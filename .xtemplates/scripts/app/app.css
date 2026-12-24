@@ -117,6 +117,7 @@ a.card:hover { border-color: var(--ring); }
 .table-wrap { overflow-x: auto; max-width: 100%; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+td.num { white-space: nowrap; }
 th { background: var(--muted); }
 
 .progress {
@@ -162,4 +163,5 @@ button.link { background: none; border: 0; padding: 0.15rem 0; color: var(--prim
 code { overflow-wrap: anywhere; }
 form.compose { display: grid; gap: 0.35rem 1rem; grid-template-columns: minmax(0, 1fr); max-width: 40rem; margin-bottom: 1rem; }
 form.compose select, form.compose button { max-width: 100%; }
+ul.drop { max-height: 14rem; overflow: auto; border: 1px solid var(--border); padding-block: 0.5rem; }
 pre.md { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; border: 1px solid var(--border); padding: 0.75rem; }

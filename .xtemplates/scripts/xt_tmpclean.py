@@ -4,7 +4,9 @@ Chỉ xét con trực tiếp của thư mục tạm (`tempfile.gettempdir()`) c�
 mặc định `xt-`; dạng `^[a-z][a-z0-9]*-$`). CLI từ chối `--prefix` khác tiền tố của dự án: dự án nào chỉ xoá mục của
 dự án đó. Chỉ xoá mục cùng chủ, cũ hơn ngưỡng (mtime mới nhất trong cả cây, không chỉ của gốc), realpath còn trong thư
 mục tạm; symlink bị `unlink` chính nó, không bao giờ đi theo. Lỗi xoá một mục được ghi lại, lệnh vẫn chạy tiếp rồi exit 1 nếu còn mục lỗi (exit 2: tiền tố sai/chưa khai;
-dự án đích có `.xtemplates/` phải khai `tmp_prefix`). Thư mục con cùng chủ thiếu u+rwx được chmod trước khi xoá.
+dự án đích có `.xtemplates/` phải khai `tmp_prefix`). Không bao giờ xoá `xt-slots-<uid>`, nơi `xt_slots.py` giữ khoá ô CPU:
+tệp khoá không được ghi lại nên luôn trông cũ, mà xoá thì phiên sau khoá tệp mới và hai phiên chạy quá số nhân.
+Thư mục con cùng chủ thiếu u+rwx được chmod trước khi xoá.
 """
 
 from __future__ import annotations
@@ -66,6 +68,8 @@ def _tree(path: Path, st: os.stat_result) -> tuple[float, int]:
 
 def _verdict(path: Path, st: os.stat_result, real_base: str, cutoff: float) -> tuple[str, int]:
     """(lý do bỏ qua hoặc rỗng, byte) cho một mục con trực tiếp."""
+    if path.name == f"xt-slots-{os.getuid()}":  # `xt_slots.slot_dir()`; test giữ hai tên khớp nhau
+        return "khoá ô CPU dùng chung", 0
     if st.st_uid != os.getuid():
         return "khác chủ", 0
     if stat.S_ISLNK(st.st_mode):

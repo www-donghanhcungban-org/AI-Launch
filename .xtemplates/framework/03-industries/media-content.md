@@ -4,7 +4,7 @@ kind: industry
 slug: media-content
 prefix: IND-MEDIA
 modules: [16-compliance-privacy/*, 12-security/appsec-web, 12-security/ai-security, 12-security/logging-audit-and-incident, 08-backend/files-and-media, 08-backend/realtime-and-streaming, 08-backend/caching, 08-backend/background-jobs-and-queues, 08-backend/authn-authz, 09-database/search-and-vector, 09-database/indexing-and-query-performance, 07-frontend/performance-web-vitals, 07-frontend/rendering-and-routing, 06-design-ux/accessibility, 06-design-ux/content-and-microcopy, 13-ai-engineering/guardrails-and-safety, 18-cross-cutting/i18n-and-l10n, 15-operations/cost-management, 15-operations/observability, 17-product-project/metrics-and-analytics]
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Gói ngành: Truyền thông · nội dung · xuất bản · UGC
@@ -55,7 +55,7 @@ static-site/web-app.
 | Luật Quảng cáo sửa đổi 75/2025/QH15 | 16/06/2025 · 01/01/2026 | Đ.15a người chuyển tải sản phẩm quảng cáo/người có ảnh hưởng; MXH phải có tính năng phân biệt quảng cáo | luatvietnam 404208 |
 | Luật AI 134/2025/QH15; NĐ 142/2026/NĐ-CP | 01/03/2026; 01/05/2026 | Dấu hiệu nhận biết nội dung AI (audio/ảnh/video watermark máy đọc được), nhãn deepfake; cấm thao túng | xem [`../16-compliance-privacy/ai-regulation.md`](../16-compliance-privacy/ai-regulation.md) |
 | Luật Trẻ em 102/2016/QH13; NĐ 56/2017/NĐ-CP Đ.35–36 | 01/06/2017; 01/07/2017 | Cảnh báo/gỡ nội dung gây hại; đăng thông tin riêng tư trẻ cần đồng ý cha mẹ + trẻ ≥ 7 tuổi | hethongphapluat |
-| NĐ 174/2026/NĐ-CP xử phạt BCVT-CNTT | 15/05/2026 · 01/07/2026 (thay NĐ 15/2020) | Mức phạt trang TTĐT, MXH (Đ.93 tăng so với NĐ 15/2020 Đ.99) | lsvn.vn |
+| NĐ 174/2026/NĐ-CP xử phạt BCVT-CNTT | 15/05/2026 · 01/07/2026 (bãi bỏ phần lớn NĐ 15/2020: Chương II–IV, VI, VII và một số điều, Đ.117) | Mức phạt trang TTĐT, MXH (Đ.93 tăng so với NĐ 15/2020 Đ.99) | lsvn.vn |
 
 **Quốc tế (xác minh 2026-10-13):** EU DSA Regulation (EU) 2022/2065 (áp dụng chung 17/02/2024: notice-and-action Art. 16,
 lý do quyết định Art. 17, khiếu nại nội bộ Art. 20, minh bạch đề xuất Art. 27, bảo vệ trẻ em Art. 28; VLOP từ 08/2023) ·

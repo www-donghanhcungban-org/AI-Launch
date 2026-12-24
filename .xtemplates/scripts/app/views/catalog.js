@@ -18,13 +18,13 @@ function levelFilter(h, onChange) {
   return h("label", { for: "cat-level" }, "Mức ", sel);
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const tree = h("nav", { "aria-label": "Mảng và module" });
   const detail = h("section", { "aria-live": "polite" });
   const search = h("input", { type: "search", id: "cat-q", placeholder: "VD: BASE-SEC hoặc mật khẩu", autocomplete: "off" });
   let level = "";
   let current = null;
-  main.replaceChildren(
+  fill(main,
     h("h1", null, "Thư viện yêu cầu"),
     h("div", { class: "toolbar" }, h("label", { for: "cat-q" }, "Tìm ID hoặc chữ "), search, levelFilter(h, (v) => { level = v; if (current) current(); })),
     h("div", { class: "split" }, tree, detail),
@@ -33,7 +33,7 @@ export async function render(main, { api, h, loading, empty, error }) {
   function showItems(title, items, note) {
     const shown = items.filter((it) => !level || it.level === level);
     if (!shown.length) return empty(detail, "Không có mục" + (level ? " mức " + level : "") + ".");
-    detail.replaceChildren(h("h2", null, title), note ? h("p", { class: "muted" }, note) : null, h("ul", { class: "items" }, shown.map((it) => itemRow(h, it))));
+    fill(detail, h("h2", null, title), note ? h("p", { class: "muted" }, note) : null, h("ul", { class: "items" }, shown.map((it) => itemRow(h, it))));
   }
 
   async function openModule(rel) {
@@ -67,7 +67,7 @@ export async function render(main, { api, h, loading, empty, error }) {
     loading(tree);
     try {
       const d = await api("/api/catalog");
-      tree.replaceChildren(
+      fill(tree,
         ...d.areas.map((a) =>
           h("details", null, h("summary", null, a.title),
             h("ul", null, a.modules.map((m) => {

@@ -384,8 +384,10 @@ def canary_problem(core: Core, canary: Any) -> str:
     full = canary["state"] == "promoted"  # D-742: thăng cấp xong thì bản mới nhận 100%
     if not _whole(canary["percent"], 100 if full else 1, 100 if full else 50):
         return "canary cần `percent` 1–50 (100 khi `promoted`)"
-    if "served_percent" in canary and not (canary["state"] == "canary" and _whole(canary["served_percent"], 100, 100)):
-        return "canary chỉ nhận `served_percent` = 100 (số nguyên) khi đang `canary`"
+    if "served_percent" in canary and not (
+        canary["state"] in CANARY_OPEN and _whole(canary["served_percent"], 100, 100)
+    ):
+        return "canary chỉ nhận `served_percent` = 100 (số nguyên) khi đang `canary` hoặc `halt_failed`"
     if not _whole(canary["window_minutes"], 1, 1440):
         return "canary cần `window_minutes` 1–1440"
     if canary["reason"] not in CANARY_REASONS or canary["by"] not in ("human", "agent", None):
@@ -1083,7 +1085,8 @@ def canary_halt(core: Core, run: Doc, config: Doc) -> tuple[Doc, Doc]:
         slot.update(current=target, previous=after, unknown=False)
     state = "halted" if ok else "halt_failed"
     record = {**canary, "state": state, "decided": receipt["finished"], "reason": None, "by": halt_actor(core)}
-    record.pop("served_percent", None)  # AUD-HAR-876: chỉ có khi đang canary
+    if ok:  # AUD-HAR-876; halt hỏng thì giữ cho `deploy rollback` sau (AUD-HAR-1060)
+        record.pop("served_percent", None)
     slot["canary"] = record
     ledger["envs"][env] = slot
     ledger["events"] = keep_events(core, ledger, [receipt, {"kind": CANARY_KIND, "env": env, **record}])

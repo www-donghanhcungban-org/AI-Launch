@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable, Mapping
 import datetime as dt
 import hashlib
 import http.client
@@ -76,6 +77,45 @@ def stray_mentions(text: str) -> list[int]:
     return hits
 
 
+# Biến trỏ git sang repo khác (hook, tự động hoá đặt sẵn). `GIT_CONFIG_*` không thuộc nhóm này: giữ nguyên.
+GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+
+
+def version_text(label: str, root: Path | None) -> str:
+    """PRF-CLI-005: phiên bản kèm commit và ngày. Bản cài mang sẵn trong nhãn (`3.1.0 (abc1234 2026-01-02)`); checkout
+    của khung hỏi git, chỉ khi `.git` nằm ngay ở `root` — không mượn commit của dự án đang chứa bản cài."""
+    found = re.fullmatch(r"(.*?)(?: \(([0-9a-f]+)(?: ([0-9-]+))?\))?", label)
+    assert found is not None  # hai nhóm sau đều tuỳ chọn nên mọi chuỗi một dòng đều khớp
+    version, commit, date = found.groups()
+    if commit is None and root is not None and (root / ".git").exists():
+        cmd = ["git", "-C", str(root), "log", "-1", "--format=%h %cs"]
+        try:
+            done = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=10, check=False, env=repo_env(os.environ)
+            )
+            commit, date = done.stdout.split()
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+    return f"{version} (commit {commit or 'không rõ'}, ngày {date or 'không rõ'})"
+
+
+class VersionAction(argparse.Action):
+    """`--version` tính chuỗi lúc được gọi: dựng parser cho lệnh khác không phải chạy git."""
+
+    def __init__(self, option_strings: list[str], dest: str, label: Callable[[], str], root: Path | None) -> None:
+        super().__init__(option_strings, dest=argparse.SUPPRESS, nargs=0, help="in phiên bản, commit, ngày rồi thoát")
+        self.label, self.root = label, root
+
+    def __call__(self, parser: argparse.ArgumentParser, *_: object) -> None:
+        print(f"{parser.prog} {version_text(self.label(), self.root)}")
+        parser.exit()
+
+
+def repo_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Bản sao `env` để git chỉ làm việc với repo ở thư mục được chỉ định."""
+    return {k: v for k, v in env.items() if k not in GIT_LOCATION_ENV}
+
+
 class DistributionError(ValueError):
     def __init__(self, message: str, code: int = 3):
         super().__init__(message)
@@ -85,6 +125,8 @@ class DistributionError(ValueError):
 def command(
     cwd: Path, *argv: str, check: bool = True, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
+    if argv[0] == "git":
+        env = repo_env(os.environ if env is None else env)
     result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=300, env=env)
     if check and result.returncode:
         raise DistributionError(f"{argv[0]} {argv[1]}: {result.stderr.strip() or 'lệnh thất bại'}")
@@ -447,7 +489,14 @@ def push_branch(project: Path, url: str, hooks: Path, local_env: dict[str, str])
     command(clean, "git", "-c", f"core.hooksPath={hooks}", "push", "--quiet", url, f"{ref}:{ref}", env=remote_env())
 
 
-def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, temp: Path) -> None:
+def release_label(git: Path, tag: str, head: str) -> str:
+    """`X.Y.Z (<commit> <date>)`: the archive has no `.git`, so install.py cannot find the commit by itself. Anything git adds
+    (`log.showSignature`) must not reach the committed VERSION file: fall back to the bare version."""
+    seen = command(git, "git", "log", "-1", "--no-show-signature", "--format=%h %cs", head).stdout.strip()
+    return f"{tag[1:]} ({seen})" if re.fullmatch(r"[0-9a-f]+ \d{4}-\d\d-\d\d", seen) else tag[1:]
+
+
+def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, temp: Path, stamp: str) -> None:
     """Build a reviewable PR in an isolated clone. Existing upgrade branches advance by fast-forward."""
     origin = repo_slug(command(base, "git", "remote", "get-url", "origin").stdout.strip())
     url = f"https://github.com/{origin}.git"
@@ -464,7 +513,8 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
     packs = manifest.get("packs", {})
     if not isinstance(packs, dict):
         raise DistributionError("manifest.packs không hợp lệ", 2)
-    label = (project / ".xtemplates/VERSION").read_text(encoding="utf-8").split()[:1]
+    previous = (project / ".xtemplates/VERSION").read_text(encoding="utf-8").strip()
+    label = previous.split()[:1]
     if (
         framework_repo(manifest) != repo
         or label != (base / ".xtemplates/VERSION").read_text(encoding="utf-8").split()[:1]
@@ -481,7 +531,7 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
         bundle.extractall(temp / "release", filter="data")
     release = temp / "release" / archive_prefix(archive).rstrip("/")
     for pack in list(packs) or [None]:
-        options = (["--pack", pack] if pack is not None else []) + install_options(manifest)
+        options = ["--label", stamp, *(["--pack", pack] if pack is not None else []), *install_options(manifest)]
         command(project, sys.executable, str(release / "scripts/install.py"), ".", *options, env=local_env)
     installed = read_manifest(project)
     installed["source"] = {"repo": repo, "tag": tag, "commit": head, "verified": True}
@@ -494,20 +544,23 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
         command(project, sys.executable, ".xtemplates/scripts/xt.py", "blueprint-status", "BLUEPRINT.md", env=local_env)
     tree = command(project, "git", "write-tree", env=local_env).stdout.strip()
     title = TITLE.format(tag[1:])
+    import xt_upgrade_summary  # mô-đun đó dùng lại `command` ở đây
+
+    # Trước commit: phần tóm tắt đọc thay đổi đã stage so với nhánh mặc định, commit xong thì index không còn gì khác.
+    intro = f"Nâng khung lên {repo}@{head} ({tag})."
+    body = xt_upgrade_summary.body(project, release, previous, tag, intro, env=local_env, repo=repo)
     if (
         old.returncode
         or tree != command(project, "git", "rev-parse", f"{old.stdout.strip()}^{{tree}}", env=local_env).stdout.strip()
     ):
         command(project, *git, "commit", "--no-verify", "-m", title, env=local_env)
         push_branch(project, url, hooks, local_env)
-    open_or_update_pr(origin, branch, title, f"Nâng khung lên {repo}@{head} ({tag}).", release, tag, temp)
+    open_or_update_pr(origin, branch, title, body, temp)
 
 
-def open_or_update_pr(origin: str, branch: str, title: str, intro: str, release: Path, tag: str, temp: Path) -> None:
+def open_or_update_pr(origin: str, branch: str, title: str, text: str, temp: Path) -> None:
     body = temp / "pr-body.md"
-    changes = (release / "CHANGELOG.md").read_text(encoding="utf-8")
-    match = re.search(rf"^## \[{re.escape(tag[1:])}\][^\n]*\n(.*?)(?=^## |\Z)", changes, re.M | re.S)
-    body.write_text(f"{intro}\n\n" + (match[1].strip() if match else tag), encoding="utf-8")
+    body.write_text(text, encoding="utf-8")
     query = f"repos/{origin}/pulls?state=open&base={branch}&head={origin.split('/')[0]}:{UPGRADE_BRANCH}"
     prs = json.loads(command(temp, "gh", "api", query).stdout)
     if prs:
@@ -565,6 +618,36 @@ def close_withdrawn(action: str, base: Path, git: Path, temp: Path) -> int | Non
     return 0
 
 
+CHANNEL_WORKFLOW = ".github/workflows/xt-upgrade.yml"
+CHANNEL_OFF = (
+    "kênh tự nâng bản đang tắt: repo chưa có secret XT_STEWARD_TOKEN, lượt chạy xt-upgrade chỉ báo ở job summary, "
+    "không mở PR. Bật: `gh secret set XT_STEWARD_TOKEN` (token có Contents, Pull requests và Workflows: write). Nâng tay: "
+    "`gh auth setup-git && python3 .xtemplates/scripts/xt.py upgrade open-pr`"
+)
+
+
+def channel_findings(core: Any, base: Path) -> list[Any]:
+    """`doctor` (R-72): dự án có workflow nâng bản mà chưa có secret → nói kênh đang tắt. Không đọc được danh sách (không
+    có `gh`, thiếu quyền, origin không ở GitHub) thì im lặng: chưa biết thì không kết luận."""
+    if not (base / CHANNEL_WORKFLOW).is_file():
+        return []
+    try:
+        origin = repo_slug(command(base, "git", "remote", "get-url", "origin").stdout.strip())
+        names = _secret_names(core, f"repos/{origin}/actions/secrets")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, core.PrInputError):
+        return []
+    try:  # repo cá nhân không có secret cấp tổ chức: lỗi ở đây không xoá kết luận của danh sách repo
+        names |= _secret_names(core, f"repos/{origin}/actions/organization-secrets")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, core.PrInputError):
+        pass
+    return [] if "XT_STEWARD_TOKEN" in names else [core.Finding("upgrade-channel", "warn", CHANNEL_OFF)]
+
+
+def _secret_names(core: Any, path: str) -> set[str]:
+    pages = core._gh_api(f"{path}?per_page=100", True, core.VERSION_CHECK_TIMEOUT, "github.com")
+    return {str(item["name"]) for page in pages for item in page["secrets"]}
+
+
 def upgrade(core: Any, action: str, base: Path, temp: Path) -> int:
     manifest = read_manifest(base)
     repo = framework_repo(manifest)
@@ -586,7 +669,7 @@ def upgrade(core: Any, action: str, base: Path, temp: Path) -> int:
             print(tag)
             return 10
         # A newer valid tag replaces the tree of an open PR, including one built from a now withdrawn version.
-        publish_upgrade(base, repo, tag, head, archive, temp)
+        publish_upgrade(base, repo, tag, head, archive, temp, release_label(git, tag, head))
         print(f"PR nâng khung {tag} đã sẵn sàng")
         return 0
     closed = close_withdrawn(action, base, git, temp)

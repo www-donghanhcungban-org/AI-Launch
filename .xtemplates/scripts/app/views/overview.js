@@ -14,15 +14,15 @@ function planCard(h, plan) {
   return card(h, "#/plan", String(plan.open), "Task mở · " + plan.path);
 }
 
-export async function render(main, { api, h, loading, error }) {
+export async function render(main, { api, h, fill, loading, error }) {
   const body = h("div", null);
-  main.replaceChildren(h("h1", null, "Tổng quan"), body);
+  fill(main, h("h1", null, "Tổng quan"), body);
   async function load() {
     loading(body);
     try {
       const d = await api("/api/overview");
       const loop = d.loop || {};
-      body.replaceChildren(
+      fill(body,
         h("p", { class: "muted" }, d.project + " · khung " + (d.version || "?")),
         h(
           "div",
